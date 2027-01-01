@@ -128,7 +128,7 @@ fn hotkey(s: &str) -> Option<u8> {
 #[test]
 fn chunks() {
     let mut r = Router::default();
-    let cfg = crate::config::resolve(&serde_json::json!({}), None);
+    let cfg = crate::cli::Options::default().config(&serde_json::json!({}), None).unwrap();
     let mut route = |b: &[u8]| r.feed(b, &cfg, &vec![vec![]; 10], 1, false, false);
     assert!(route(b"\x1b[").0.is_empty());
     assert_eq!(route(b"200~\x1b\x13\x1b[20").0, b"\x1b[200~\x1b\x13");
@@ -139,7 +139,7 @@ fn chunks() {
 #[test]
 fn wheel_input_respects_the_owner_and_banner() {
     let mut r = Router::default();
-    let cfg = crate::config::resolve(&serde_json::json!({}), None);
+    let cfg = crate::cli::Options::default().config(&serde_json::json!({}), None).unwrap();
     let grid = vec![vec![]; 10];
     assert!(r.feed(b"\x1b[<64;", &cfg, &grid, 1, false, true).0.is_empty());
     assert_eq!(r.scroll_delta, 0);

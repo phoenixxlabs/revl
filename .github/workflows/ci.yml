@@ -29,40 +29,49 @@ jobs:
       - run: cargo build --locked --release
       - run: cargo run --locked --example package-release
       - name: Embed the portable ZIP in Windows Setup
-        run: cargo rustc --release --locked --example setup -- --cfg xmas_bundle
+        run: cargo rustc --release --locked --example setup -- --cfg revl_bundle
       - name: Verify the packaged executable
         id: package
         shell: pwsh
         run: |
           $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
-          $version = ($metadata.packages | Where-Object name -eq 'xmas-cli').version
+          $version = ($metadata.packages | Where-Object name -eq 'revl').version
           if ($LASTEXITCODE -or $version -cnotmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') { throw 'Invalid version' }
-          $zip = "target/packages/xmas-cli-v$version-windows-x64.zip"
+          $zip = "target/packages/revl-v$version-windows-x64.zip"
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
           if ((Get-Content "$zip.sha256" -Raw).Trim() -ne "$hash  $(Split-Path $zip -Leaf)") { throw 'Checksum mismatch' }
-          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/xmas"
-          $exe = "$env:RUNNER_TEMP/xmas/xmas.exe"
-          if ((Get-FileHash $exe).Hash -ne (Get-FileHash target/release/xmas.exe).Hash) { throw 'Binary mismatch' }
-          $output = & $exe --xmas-version
-          if ($LASTEXITCODE -or @($output)[0] -cne "xmas $version") { throw 'Unexpected executable version' }
-          & $exe --xmas-help
+          Expand-Archive -LiteralPath $zip -DestinationPath "$env:RUNNER_TEMP/revl"
+          $exe = "$env:RUNNER_TEMP/revl/revl.exe"
+          if ((Get-FileHash $exe).Hash -ne (Get-FileHash target/release/revl.exe).Hash) { throw 'Binary mismatch' }
+          $output = & $exe --revl-version
+          if ($LASTEXITCODE -or @($output)[0] -cne "revl $version") { throw 'Unexpected executable version' }
+          & $exe --revl-help
           if ($LASTEXITCODE) { throw 'Help command failed' }
-          $setup = 'target/packages/xmas-setup.exe'
+          $setup = 'target/packages/revl-setup.exe'
           Copy-Item -LiteralPath 'target/release/examples/setup.exe' -Destination $setup
-          $test = Start-Process -FilePath $setup -ArgumentList '--verify','target/release/xmas.exe' -WindowStyle Hidden -Wait -PassThru
+          $test = Start-Process -FilePath $setup -ArgumentList '--verify','target/release/revl.exe' -WindowStyle Hidden -Wait -PassThru
           if ($test.ExitCode -ne 0) { throw 'Setup install, upgrade or uninstall failed' }
           $digest = (Get-FileHash $setup -Algorithm SHA256).Hash.ToLowerInvariant()
-          "$digest  xmas-setup.exe`n" | Set-Content "$setup.sha256" -Encoding ascii -NoNewline
+          "$digest  revl-setup.exe`n" | Set-Content "$setup.sha256" -Encoding ascii -NoNewline
+          # Installed copies of xmas update through this archive.
+          $old = "target/packages/xmas-cli-v$version-windows-x64.zip"
+          $hash = (Get-FileHash -LiteralPath $old -Algorithm SHA256).Hash
+          if ((Get-Content "$old.sha256" -Raw).Trim() -ne "$hash  $(Split-Path $old -Leaf)") { throw 'Legacy checksum mismatch' }
+          Expand-Archive -LiteralPath $old -DestinationPath "$env:RUNNER_TEMP/xmas"
+          $output = & "$env:RUNNER_TEMP/xmas/xmas.exe" --xmas-version
+          if ($LASTEXITCODE -or @($output)[0] -cne "xmas $version") { throw 'Older copies would reject this update' }
           "version=$version" >> $env:GITHUB_OUTPUT
       - name: Retain the verified Windows build
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: xmas-windows-x64
+          name: revl-windows-x64
           path: |
+            target/packages/revl-v${{ steps.package.outputs.version }}-windows-x64.zip
+            target/packages/revl-v${{ steps.package.outputs.version }}-windows-x64.zip.sha256
+            target/packages/revl-setup.exe
+            target/packages/revl-setup.exe.sha256
             target/packages/xmas-cli-v${{ steps.package.outputs.version }}-windows-x64.zip
             target/packages/xmas-cli-v${{ steps.package.outputs.version }}-windows-x64.zip.sha256
-            target/packages/xmas-setup.exe
-            target/packages/xmas-setup.exe.sha256
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
@@ -102,26 +111,32 @@ jobs:
           PLATFORM: ${{ matrix.platform }}
         run: |
           set -euo pipefail
-          archive="xmas-$PLATFORM.zip"
-          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "xmas-cli").version')
+          archive="revl-$PLATFORM.zip"
+          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "revl").version')
           (cd target/packages && shasum -a 256 -c "$archive.sha256")
-          unzip -q "target/packages/$archive" -d "$RUNNER_TEMP/xmas"
-          exe="$RUNNER_TEMP/xmas/xmas"
+          unzip -q "target/packages/$archive" -d "$RUNNER_TEMP/revl"
+          exe="$RUNNER_TEMP/revl/revl"
           test -x "$exe"
-          cmp "$exe" target/release/xmas
-          test "$("$exe" --xmas-version)" = "xmas $version"
-          "$exe" --xmas-help
+          cmp "$exe" target/release/revl
+          test "$("$exe" --revl-version)" = "revl $version"
+          "$exe" --revl-help
+          # Installed copies of xmas update through this archive.
+          (cd target/packages && shasum -a 256 -c "xmas-$PLATFORM.zip.sha256")
+          unzip -q "target/packages/xmas-$PLATFORM.zip" -d "$RUNNER_TEMP/xmas"
+          test "$(XMAS_NO_UPDATE_CHECK=1 "$RUNNER_TEMP/xmas/xmas" --xmas-version)" = "xmas $version"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
-          name: xmas-${{ matrix.platform }}
-          path: target/packages/xmas-${{ matrix.platform }}.zip*
+          name: revl-${{ matrix.platform }}
+          path: |
+            target/packages/revl-${{ matrix.platform }}.zip*
+            target/packages/xmas-${{ matrix.platform }}.zip*
           if-no-files-found: error
           compression-level: 0
           retention-days: 7
 
   release:
     needs: [check, native]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'phoenixxlabs/xmas-cli'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'phoenixxlabs/revl'
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml

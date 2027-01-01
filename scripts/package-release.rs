@@ -17,7 +17,7 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 fn add(zip: &mut ZipWriter<File>, name: &str, source: &Path) -> Result<()> {
     let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    let mode = if name == "xmas" { 0o755 } else { 0o644 };
+    let mode = if matches!(name, "revl" | "xmas") { 0o755 } else { 0o644 };
     zip.start_file(name, options.unix_permissions(mode))?;
     io::copy(&mut File::open(source).with_context(|| format!("opening {}", source.display()))?, zip)?;
     Ok(())
@@ -29,7 +29,7 @@ fn notices(zip: &mut ZipWriter<File>) -> Result<()> {
         .output()?;
     ensure!(output.status.success(), "cargo metadata failed: {}", String::from_utf8_lossy(&output.stderr));
     let metadata: Value = serde_json::from_slice(&output.stdout)?;
-    let mut index = format!("Crates used to build and test xmas for {}\n\n", platform::target().0);
+    let mut index = format!("Crates used to build and test revl for {}\n\n", platform::target().0);
     for package in metadata["packages"].as_array().context("missing Cargo package list")? {
         if package["source"].is_null() {
             continue;
@@ -72,20 +72,26 @@ fn notices(zip: &mut ZipWriter<File>) -> Result<()> {
 fn main() -> Result<()> {
     let (_, asset) = platform::target();
     ensure!(!asset.is_empty(), "unsupported release platform");
-    let binary = if cfg!(windows) { "xmas.exe" } else { "xmas" };
+    let binary = if cfg!(windows) { "revl.exe" } else { "revl" };
     let exe = Path::new("target/release").join(binary);
-    let version = Command::new(&exe).arg("--xmas-version").env("XMAS_NO_UPDATE_CHECK", "1").output()?;
+    let version = Command::new(&exe).arg("--revl-version").env("REVL_NO_UPDATE_CHECK", "1").output()?;
     ensure!(
-        version.status.success() && String::from_utf8_lossy(&version.stdout).lines().next() == Some(&format!("xmas {VERSION}")),
+        version.status.success() && String::from_utf8_lossy(&version.stdout).lines().next() == Some(&format!("revl {VERSION}")),
         "Build the matching release binary first"
     );
 
+    fs::create_dir_all("target/packages")?;
+    let name = if cfg!(windows) { format!("revl-v{VERSION}-windows-x64.zip") } else { asset.to_owned() };
+    package(&name, binary, &exe)?;
+    // Installed copies of xmas look for the old archive and executable names.
+    package(&platform::legacy_archive(VERSION), &binary.replace("revl", "xmas"), &exe)
+}
+
+fn package(name: &str, binary: &str, exe: &Path) -> Result<()> {
     let dir = Path::new("target/packages");
-    fs::create_dir_all(dir)?;
-    let name = if cfg!(windows) { format!("xmas-cli-v{VERSION}-windows-x64.zip") } else { asset.to_owned() };
-    let path = dir.join(&name);
+    let path = dir.join(name);
     let mut zip = ZipWriter::new(File::create(&path)?);
-    add(&mut zip, binary, &exe)?;
+    add(&mut zip, binary, exe)?;
     for file in [
         "README.md",
         "LICENSE",
@@ -99,6 +105,12 @@ fn main() -> Result<()> {
         "docs/images/phoenixxlabs.png",
         "docs/images/claude.png",
         "docs/images/codex.png",
+        "docs/images/new-year.png",
+        "docs/images/holi.png",
+        "docs/images/eid.png",
+        "docs/images/easter.png",
+        "docs/images/halloween.png",
+        "docs/images/diwali.png",
     ] {
         add(&mut zip, file, Path::new(file))?;
     }

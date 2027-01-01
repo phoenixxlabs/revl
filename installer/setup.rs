@@ -3,7 +3,7 @@
 
 #[cfg(not(windows))]
 fn main() {
-    eprintln!("xmas Setup requires Windows x64.");
+    eprintln!("Revl Setup requires Windows x64.");
 }
 
 #[cfg(windows)]
@@ -34,12 +34,12 @@ mod windows {
     use zip::ZipArchive;
 
     const VERSION: &str = env!("CARGO_PKG_VERSION");
-    const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PhoenixxLabs.xmas";
-    const SETUP: &str = "xmas-setup.exe";
-    #[cfg(xmas_bundle)]
+    const ENTRY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PhoenixxLabs.revl";
+    const SETUP: &str = "revl-setup.exe";
+    #[cfg(revl_bundle)]
     const PACKAGE: &[u8] =
-        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/target/packages/xmas-cli-v", env!("CARGO_PKG_VERSION"), "-windows-x64.zip"));
-    #[cfg(not(xmas_bundle))]
+        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/target/packages/revl-v", env!("CARGO_PKG_VERSION"), "-windows-x64.zip"));
+    #[cfg(not(revl_bundle))]
     const PACKAGE: &[u8] = &[];
 
     fn wide(s: &str) -> Vec<u16> {
@@ -47,7 +47,7 @@ mod windows {
     }
 
     fn message(text: &str, style: u32) -> i32 {
-        let title = wide(&format!("xmas Setup {VERSION}  ·  PhoenixxLabs"));
+        let title = wide(&format!("Revl Setup {VERSION}  ·  PhoenixxLabs"));
         let text = wide(text);
         // Both buffers are NUL terminated and live until the modal call returns.
         unsafe { MessageBoxW(ptr::null_mut(), text.as_ptr(), title.as_ptr(), style | MB_SETFOREGROUND) }
@@ -102,7 +102,7 @@ mod windows {
     fn unpack(dir: &Path) -> Result<()> {
         let mut bundle = ZipArchive::new(Cursor::new(PACKAGE)).context("Build Setup with the release package")?;
         bundle.extract(dir)?;
-        for name in ["xmas.exe", "LICENSE", "COMMERCIAL-LICENSE.md", "THIRD-PARTY.txt"] {
+        for name in ["revl.exe", "LICENSE", "COMMERCIAL-LICENSE.md", "THIRD-PARTY.txt"] {
             ensure!(dir.join(name).is_file(), "Missing {name}");
         }
         ensure!(fs::read_to_string(dir.join("LICENSE"))?.contains("PolyForm Noncommercial"), "Unexpected project licence");
@@ -134,12 +134,12 @@ mod windows {
                     fs::copy(file.path(), target)?;
                 }
             }
-            fs::rename(dir, &old).context("Close any running copies of xmas and try again")?;
+            fs::rename(dir, &old).context("Close any running copies of Revl and try again")?;
         }
         let result = (|| -> Result<()> {
             fs::rename(&new, dir)?;
             let (app, _) = root.create_subkey(ENTRY)?;
-            app.set_value("DisplayName", &"xmas")?;
+            app.set_value("DisplayName", &"Revl")?;
             app.set_value("DisplayVersion", &VERSION)?;
             app.set_value("Publisher", &"PhoenixxLabs")?;
             app.set_value("InstallLocation", &path)?;
@@ -185,7 +185,7 @@ mod windows {
             match fs::remove_file(&file) {
                 Ok(()) => (),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => (),
-                Err(e) => return Err(e).context("Close xmas and try again"),
+                Err(e) => return Err(e).context("Close Revl and try again"),
             }
             if let Some(parent) = file.parent() {
                 folders.push(parent.to_owned())
@@ -214,20 +214,20 @@ mod windows {
         let temp = tempfile::tempdir()?;
         let dir = temp.path().join("test install");
         let user = RegKey::predef(HKEY_CURRENT_USER);
-        let name = format!(r"Software\xmas-setup-test-{}", temp.path().file_name().unwrap().to_string_lossy());
+        let name = format!(r"Software\revl-setup-test-{}", temp.path().file_name().unwrap().to_string_lossy());
         let (root, disposition) = user.create_subkey(&name)?;
         ensure!(disposition == REG_CREATED_NEW_KEY, "Test key already exists");
         let result = (|| -> Result<()> {
             let (environment, _) = root.create_subkey("Environment")?;
             environment.set_value("Path", &r"C:\example")?;
             install(&root, &dir)?;
-            ensure!(fs::read(dir.join("xmas.exe"))? == fs::read(expected)?, "Embedded binary mismatch");
+            ensure!(fs::read(dir.join("revl.exe"))? == fs::read(expected)?, "Embedded binary mismatch");
             fs::write(dir.join("personal.txt"), "keep")?;
             install(&root, &dir)?;
             let path: String = environment.get_value("Path")?;
             ensure!(path == format!(r"{};C:\example", dir.display()), "Incorrect PATH on upgrade");
             uninstall(&root, &dir)?;
-            ensure!(!dir.join("xmas.exe").exists() && dir.join("personal.txt").exists(), "Incorrect removal");
+            ensure!(!dir.join("revl.exe").exists() && dir.join("personal.txt").exists(), "Incorrect removal");
             ensure!(environment.get_value::<String, _>("Path")? == r"C:\example", "PATH restoration failed");
             Ok(())
         })();
@@ -241,20 +241,20 @@ mod windows {
         if arg.as_deref() == Some("--verify".as_ref()) {
             return verify(env::args_os().nth(2).context("Supply the tested binary")?.into());
         }
-        let dir = PathBuf::from(env::var_os("LOCALAPPDATA").context("Missing LOCALAPPDATA")?).join(r"Programs\PhoenixxLabs\xmas");
+        let dir = PathBuf::from(env::var_os("LOCALAPPDATA").context("Missing LOCALAPPDATA")?).join(r"Programs\PhoenixxLabs\revl");
         let user = RegKey::predef(HKEY_CURRENT_USER);
         if arg.as_deref() == Some("--uninstall".as_ref()) {
-            if message("Remove xmas from this account? Your settings and agent sessions will be kept.", MB_YESNO | MB_ICONQUESTION) != IDYES
+            if message("Remove Revl from this account? Your settings and agent sessions will be kept.", MB_YESNO | MB_ICONQUESTION) != IDYES
             {
                 return Ok(());
             }
             uninstall(&user, &dir)?;
             notify();
-            message("xmas has been removed.", MB_OK | MB_ICONINFORMATION);
+            message("Revl has been removed.", MB_OK | MB_ICONINFORMATION);
         } else {
             let action = if dir.join(SETUP).exists() { "Update" } else { "Install" };
             let prompt = format!(
-                "{action} xmas {VERSION} for this account and add it to PATH?\n\n{}\n\nxmas-cli by Phoenixx · PolyForm Noncommercial 1.0.0\n\nUse xmas --safe to keep agent approval prompts.",
+                "{action} Revl {VERSION} for this account and add it to PATH?\n\n{}\n\nRevl by PhoenixxLabs · PolyForm Noncommercial 1.0.0\n\nUse revl --safe to keep agent approval prompts.",
                 dir.display()
             );
             if message(&prompt, MB_YESNO | MB_ICONQUESTION) != IDYES {
@@ -263,7 +263,7 @@ mod windows {
             install(&user, &dir)?;
             notify();
             message(
-                "xmas is ready. Open a new terminal and run:\n\nxmas --safe\n\nFor Codex, run xmas --codex --safe.",
+                "Revl is ready. Open a new terminal and run:\n\nrevl --safe\n\nFor Codex, run revl --codex --safe.",
                 MB_OK | MB_ICONINFORMATION,
             );
         }
@@ -272,10 +272,10 @@ mod windows {
 
     #[test]
     fn path_is_idempotent_and_preserves_other_entries() {
-        let path = r"%USERPROFILE%\bin;C:\tools;C:\xmas-old";
-        let updated = edit_path(path, r"C:\xmas", true);
-        assert_eq!(edit_path(&updated, r"c:\XMAS", true), updated);
-        assert_eq!(edit_path(&updated, r"C:\xmas", false), path);
-        assert_eq!(edit_path("", r"C:\xmas", true), r"C:\xmas");
+        let path = r"%USERPROFILE%\bin;C:\tools;C:\revl-old";
+        let updated = edit_path(path, r"C:\revl", true);
+        assert_eq!(edit_path(&updated, r"c:\REVL", true), updated);
+        assert_eq!(edit_path(&updated, r"C:\revl", false), path);
+        assert_eq!(edit_path("", r"C:\revl", true), r"C:\revl");
     }
 }

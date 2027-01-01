@@ -30,11 +30,11 @@ fn newer(a: &str, b: &str) -> bool {
 }
 
 pub fn allowed(c: &Config) -> bool {
-    c.update_check && env::var_os("CI").is_none() && env::var_os("XMAS_NO_UPDATE_CHECK").is_none()
+    c.update_check && env::var_os("CI").is_none() && config::var("NO_UPDATE_CHECK").is_none()
 }
 
 fn read(name: &str) -> Value {
-    fs::read(config::home("xmas").join(name))
+    fs::read(config::home("revl").join(name))
         .ok()
         .and_then(|s| serde_json::from_slice::<Value>(&s).ok())
         .filter(Value::is_object)
@@ -42,7 +42,7 @@ fn read(name: &str) -> Value {
 }
 
 fn save(name: &str, v: &Value) {
-    let _ = config::save(&config::home("xmas").join(name), &v.to_string());
+    let _ = config::save(&config::home("revl").join(name), &v.to_string());
 }
 
 fn stale(v: &Value) -> bool {
@@ -51,7 +51,7 @@ fn stale(v: &Value) -> bool {
 
 fn get(url: &str) -> Option<String> {
     ureq::get(url)
-        .header("User-Agent", concat!("xmas-cli/", env!("CARGO_PKG_VERSION")))
+        .header("User-Agent", concat!("revl/", env!("CARGO_PKG_VERSION")))
         .config()
         .timeout_global(Some(Duration::from_secs(4)))
         .build()
@@ -65,8 +65,7 @@ fn get(url: &str) -> Option<String> {
 }
 
 fn latest_release() -> Option<(Release, &'static str)> {
-    for (url, source) in
-        [(CDN, "PhoenixxLabs CDN"), ("https://api.github.com/repos/phoenixxlabs/xmas-cli/releases/latest", "GitHub Releases")]
+    for (url, source) in [(CDN, "PhoenixxLabs CDN"), ("https://api.github.com/repos/phoenixxlabs/revl/releases/latest", "GitHub Releases")]
     {
         if let Some(body) = get(url)
             && let Ok(release) = serde_json::from_str::<Release>(&body)
@@ -84,24 +83,24 @@ fn cache_release(latest: &str) {
 
 // Always check now, even if a background check ran earlier today.
 pub fn check(install: bool) -> anyhow::Result<i32> {
-    println!("Installed    xmas {VERSION}");
+    println!("Installed    revl {VERSION}");
     let (release, source) = latest_release().ok_or_else(|| {
         anyhow::anyhow!("could not verify the latest release. Try again later or visit https://github.com/{REPO}/releases/latest")
     })?;
     let latest = release.version().expect("validated release");
     cache_release(latest);
-    println!("Latest       xmas {latest} ({source})");
+    println!("Latest       revl {latest} ({source})");
     if newer(latest, VERSION) {
         if install {
             crate::self_update::install(&release, source == "PhoenixxLabs CDN")?;
-            println!("Updated xmas {VERSION} to {latest}. New sessions will use it.");
+            println!("Updated revl {VERSION} to {latest}. New sessions will use it.");
         } else {
-            println!("Update available. Run xmas --xmas-update to install.");
+            println!("Update available. Run revl --revl-update to install.");
         }
     } else if newer(VERSION, latest) {
         println!("This build is newer than the latest stable release.");
     } else {
-        println!("xmas is up to date.");
+        println!("revl is up to date.");
     }
     Ok(0)
 }
@@ -165,7 +164,7 @@ fn offer(agent: &str, bin: &Path) {
         return;
     }
     let path = bin.to_string_lossy().replace('\\', "/").to_lowercase();
-    print!("❄ xmas · {agent} {latest} is out (you have {installed}). ");
+    print!("✦ revl · {agent} {latest} is out (you have {installed}). ");
     let mut cmd = if agent == "claude" {
         let mut c = cli::command(bin);
         c.arg("update");
@@ -185,7 +184,7 @@ fn offer(agent: &str, bin: &Path) {
             if cmd.status().is_ok_and(|s| s.success()) {
                 refresh_agent(agent, bin, true)
             } else {
-                eprintln!("xmas: updating {agent} failed")
+                eprintln!("revl: updating {agent} failed")
             }
             return;
         }

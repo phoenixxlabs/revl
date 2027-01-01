@@ -1,9 +1,14 @@
 //! Exercise the compositor with synthetic screens and a simulated clock.
 
 use super::*;
-use crate::config::resolve;
 use alacritty_terminal::{Term, event::VoidListener, vte::ansi::Processor};
+use chrono::NaiveDate;
 use serde_json::json;
+
+fn christmas() -> Config {
+    Options::default().config(&json!({"holiday":"christmas"}), None).unwrap()
+}
+
 fn grid(w: usize, h: usize) -> Grid {
     vec![vec![Cell::default(); w]; h]
 }
@@ -19,9 +24,91 @@ fn text(row: &[Cell]) -> String {
 }
 
 fn setup() -> (Config, Effects) {
-    let c = resolve(&json!({}), None);
+    let c = christmas();
     let fx = Effects::new(&c, &Options::default(), "claude", None);
     (c, fx)
+}
+
+#[test]
+fn claude_header_keeps_its_eyes_feet_and_neighbouring_text() {
+    for (head, body, feet) in [(" ▐▛███▛█ ", "▝▜██████▀", " ▝▝   ▝▝ "), (" ▐▛███▜▌ ", "▝▜█████▛▘", "  ▘▘ ▝▝  ")]
+    {
+        let p = Options::parse(["--holiday", "new-year", "--no-particles"].map(String::from).into_iter());
+        let c = p.config(&json!({}), None).unwrap();
+        let mut base = grid(64, 12);
+        for (row, line) in base[2..5].iter_mut().zip([head, body, feet]) {
+            write(&mut row[3..], line);
+            write(&mut row[14..], "Claude Code");
+        }
+        base[2][5].bg = rgb(0x112233);
+        let mut fx = Effects::new(&c, &p, "claude", None);
+        let mut painted = base.clone();
+        fx.scan(&mut painted, &c);
+        assert!(text(&painted[1]).contains("▄▀▀▀▄"));
+        assert_eq!(painted[2][5].bg, base[2][5].bg);
+        for y in 2..5 {
+            // Clothes may split a solid cell into two colours. mascot.rs checks the outline.
+            if y != 3 {
+                assert_eq!(text(&painted[y]), text(&base[y]));
+            }
+            assert_eq!(painted[y][12..], base[y][12..]);
+            assert_ne!(painted[y], base[y]);
+        }
+        let mut blocked = base.clone();
+        blocked[1][6].c = 'x';
+        blocked[4][4].c = '▌';
+        let mut overlay = blocked.clone();
+        fx.scan(&mut overlay, &c);
+        assert_eq!(blocked[1], overlay[1]);
+        assert_eq!(blocked[4], overlay[4]);
+        for agent in ["claude", "codex"] {
+            let mut raw = base.clone();
+            let mut c = p.config(&json!({}), None).unwrap();
+            c.logo.enabled = agent != "claude";
+            Effects::new(&c, &p, agent, None).scan(&mut raw, &c);
+            assert_eq!(raw, base);
+        }
+    }
+}
+
+#[test]
+fn compact_header_accessory_respects_the_greeting() {
+    let (c, mut fx) = setup();
+    for width in [30, 80] {
+        let mut frame = grid(width, 10);
+        write(&mut frame[1], " ▐▛███▛█   Claude Code");
+        write(&mut frame[2], "▝▜██████▀  Model");
+        fx.scan(&mut frame, &c);
+        // Row zero is freshly cleared on every frame of a banded terminal.
+        frame[0].fill(Cell::default());
+        fx.draw(&mut frame, &c, 0.5, 1, None);
+        let banner = text(&frame[0]);
+        assert!(banner.contains("Merry Christmas"));
+        assert_eq!(banner.contains("▗▄▀▀▀▀█"), width == 80);
+    }
+}
+
+#[test]
+fn codex_badge_needs_clear_space_and_can_shrink() {
+    let p = Options::parse(["--holiday", "easter"].map(String::from).into_iter());
+    let c = p.config(&json!({}), None).unwrap();
+    for top in [1, 3, 7] {
+        let mut g = grid(60, 20);
+        for row in &mut g[top..top + 6] {
+            write(&mut row[20..], &"⠿".repeat(20));
+        }
+        let mut mark = Mark::default();
+        mark.capture(&g);
+        let mut frame = g.clone();
+        mark.decorate(&mut frame, 18, &c.holiday);
+        assert_eq!(frame[..top].iter().flatten().all(blank), top == 1);
+        assert_eq!(frame[top..], g[top..]);
+        write(&mut g[top - 1][13..], "text                       more");
+        mark.capture(&g);
+        let old = g.clone();
+        mark.decorate(&mut g, 18, &c.holiday);
+        assert_eq!(g, old);
+    }
 }
 
 #[test]
@@ -38,7 +125,7 @@ fn landmarks_and_prompt() {
     fx.scan(&mut base, &c);
     assert_eq!(fx.scene.floor, 26);
     assert_eq!(fx.scene.rules, [(25, 0, 90), (27, 0, 90)]);
-    assert!(text(&base[0]).contains("▗▄▄▄▖•"));
+    assert!(text(&base[0]).contains("▗▄▀▀▀▀█"));
     assert_eq!(base[2][1].fg, rgb(0xd7263d));
     let mut landed = false;
     for i in 0..150 {
@@ -56,7 +143,7 @@ fn landmarks_and_prompt() {
 #[test]
 fn table_dividers_stay_plain_while_prompt_lights_and_snow_animate() {
     fastrand::seed(42);
-    let mut c = resolve(&json!({}), None);
+    let mut c = christmas();
     c.snow.density = 0.1;
     c.snow.clearance = 0;
     let mut fx = Effects::new(&c, &Options::default(), "codex", None);
@@ -109,14 +196,16 @@ fn codex_mark_only_on_blank_cells() {
     let mut next = grid(80, 20);
     next[5][31].c = 'a';
     mark.capture(&next);
-    mark.draw(&mut next, false, 0., 20);
+    mark.draw(&mut next, false, 0., 20, &christmas().holiday);
     assert_eq!(next[5][30].c, '⠿');
     assert_eq!(next[5][31].c, 'a');
     let mut tiny = grid(10, 6);
-    mark.draw(&mut tiny, true, 0., 6);
+    mark.draw(&mut tiny, true, 0., 6, &christmas().holiday);
     assert!(tiny.iter().flatten().all(blank));
     write(&mut next[16], "  › prompt");
-    assert_eq!(Scene::scan(&mut next, &setup().0).floor, 16)
+    let mut scene = Scene::default();
+    scene.scan(&mut next, &christmas(), &mut String::new(), false);
+    assert_eq!(scene.floor, 16)
 }
 
 #[test]
@@ -133,14 +222,14 @@ fn codex_live_logo_and_background_share_the_same_position() {
         startup[y + 16][x + 10].c = '⠤';
         mark.capture(&startup);
         mark.draw_hat(&mut startup, h - 4);
-        mark.draw(&mut startup, true, 0., h - 4);
+        mark.draw(&mut startup, true, 0., h - 4, &christmas().holiday);
         assert_eq!(startup[y][x + 16].c, '█');
         assert!(startup[y + 1].iter().any(|c| c.c == '●'));
         assert!(startup[y + 17..].iter().flatten().all(blank));
         let mut cleared = grid(w, h);
         mark.capture(&cleared);
         mark.draw_hat(&mut cleared, h - 4);
-        mark.draw(&mut cleared, true, 0., h - 4);
+        mark.draw(&mut cleared, true, 0., h - 4, &christmas().holiday);
         assert!(startup == cleared);
     }
 }
@@ -157,21 +246,21 @@ fn codex_wreath_respects_lights_text_and_composer() {
     lit[9][25].c = 'a';
     mark.capture(&lit);
     mark.draw_hat(&mut lit, 14);
-    mark.draw(&mut lit, true, 0., 14);
+    mark.draw(&mut lit, true, 0., 14, &christmas().holiday);
     assert!(text(&lit[9]).contains('▐'));
     assert_eq!(lit[9][40].c, '█');
     assert_eq!(lit[9][25].c, 'a');
     assert!(lit[14..].iter().flatten().all(blank));
     let mut later = grid(80, 24);
     mark.draw_hat(&mut later, 14);
-    mark.draw(&mut later, true, 1., 14);
+    mark.draw(&mut later, true, 1., 14, &christmas().holiday);
     assert!(lit.iter().flatten().zip(later.iter().flatten()).any(|(a, b)| a.c == '●' && a.fg != b.fg));
     let mut unlit = grid(80, 24);
     write(&mut unlit[5][42..], "Chat");
     write(&mut unlit[10][24..], "one two");
     mark.capture(&unlit);
     mark.draw_hat(&mut unlit, 24);
-    mark.draw(&mut unlit, false, 1., 24);
+    mark.draw(&mut unlit, false, 1., 24, &christmas().holiday);
     assert_eq!(unlit[7][40].c, '█');
     assert_eq!(text(&unlit[5][42..46]), "Chat");
     assert_eq!(unlit[5][41].fg, rgb(0xbd404d));
@@ -193,7 +282,7 @@ fn partial_output_preserves_hat_and_wreath_until_text_clears() {
     let mut render = |mut g: Grid| {
         mark.capture(&g);
         mark.draw_hat(&mut g, 22);
-        mark.draw(&mut g, true, 0., 22);
+        mark.draw(&mut g, true, 0., 22, &christmas().holiday);
         g
     };
     let expected = render(startup.clone());
@@ -224,7 +313,7 @@ fn partial_output_preserves_hat_and_wreath_until_text_clears() {
 
 #[test]
 fn snow_never_changes_hat_pixels() {
-    let mut c = resolve(&json!({}), None);
+    let mut c = christmas();
     let mut fx = Effects::new(&c, &Options::default(), "codex", None);
     let mut startup = grid(80, 24);
     for row in &mut startup[8..16] {
@@ -277,7 +366,7 @@ fn words_and_turns() {
 fn sprites_and_gifts() {
     fastrand::seed(42);
     let p = Options::parse(["--sleigh", "--santa", "--no-snow"].map(String::from).into_iter());
-    let c = p.config(&json!({}), None);
+    let c = p.config(&json!({}), None).unwrap();
     let mut fx = Effects::new(&c, &p, "claude", None);
     let mut base = grid(100, 35);
     write(&mut base[1], "keep");
@@ -303,7 +392,10 @@ fn sprites_and_gifts() {
 
 #[test]
 fn countdown_rollover() {
-    let day = |d| countdown(NaiveDate::from_ymd_opt(2026, 12, d).unwrap());
+    let day = |d| {
+        let date = NaiveDate::from_ymd_opt(2026, 12, d).unwrap();
+        crate::holiday::resolve(&json!({"holiday":"christmas"}), &Default::default(), date).unwrap().countdown(date)
+    };
     assert_eq!(day(24), "Christmas is tomorrow");
     assert_eq!(day(25), "Merry Christmas");
     assert_eq!(day(26), "364 days to Christmas");
@@ -340,4 +432,28 @@ fn small_sizes() {
         fx.scan(&mut base, &c);
         fx.draw(&mut base, &c, 1000., 0, None)
     }
+}
+
+#[test]
+fn non_winter_frame_uses_the_palette_and_preserves_real_glyphs() {
+    let p = Options::parse(["--holiday", "halloween", "--no-particles", "--no-lights"].map(String::from).into_iter());
+    let c = p.config(&json!({}), None).unwrap();
+    let mut base = grid(80, 26);
+    write(&mut base[1], " ▐▛███▛█   Claude Code");
+    write(&mut base[2], "▝▜██████▀  Model");
+    write(&mut base[4], "✻ Worked for 9s");
+    base[0][78].c = c.holiday.glyphs[2];
+    let mut fx = Effects::new(&c, &p, "claude", None);
+    fx.scan(&mut base, &c);
+    assert_eq!(base[1][2].fg, rgb(0xd77757));
+    assert_eq!(base[2][1].fg, rgb(0x7a4fcf));
+    assert!(!text(&base[0]).contains("▗▄▀▀▀▀█"));
+    assert!(c.holiday.verbs().iter().any(|v| text(&base[4]).contains(v)));
+    fx.toast("hello", 0.);
+    let mut frame = base.clone();
+    fx.draw(&mut frame, &c, 0.1, 0, None);
+    assert_eq!(frame[0], base[0]);
+    fx.draw(&mut frame, &c, 2., 1, None);
+    assert!(text(&frame[0]).contains("Happy Halloween"));
+    assert!(!text(&frame[0]).contains('━'));
 }

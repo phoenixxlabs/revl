@@ -1,113 +1,259 @@
-# Using xmas
+# Using Revl
 
 ## Installation
 
-Run [xmas Setup for Windows](https://github.com/phoenixxlabs/xmas-cli/releases/latest/download/xmas-setup.exe)
-and open a new terminal. Setup installs in `%LOCALAPPDATA%\Programs\PhoenixxLabs\xmas`
+Run [Revl Setup for Windows](https://github.com/phoenixxlabs/revl/releases/latest/download/revl-setup.exe)
+and open a new terminal. Setup installs in `%LOCALAPPDATA%\Programs\PhoenixxLabs\revl`
 and registers an entry under **Settings → Apps → Installed apps**. Uninstalling keeps your
 configuration and agent sessions. If an older installation takes precedence, check
-`Get-Command xmas -All` in PowerShell.
+`Get-Command revl -All` in PowerShell.
 
-For a portable copy, extract the ZIP on the [Releases page](https://github.com/phoenixxlabs/xmas-cli/releases/latest)
-and run `.\xmas.exe --safe` in that folder. To verify Setup manually, compare
-`Get-FileHash .\xmas-setup.exe -Algorithm SHA256` with the first field of `xmas-setup.exe.sha256`.
+For a portable copy, extract the ZIP on the [Releases page](https://github.com/phoenixxlabs/revl/releases/latest)
+and run `.\revl.exe --safe` in that folder. To verify Setup manually, compare
+`Get-FileHash .\revl-setup.exe -Algorithm SHA256` with the first field of `revl-setup.exe.sha256`.
 
 On Linux or macOS, run `uname -m`. Choose x64 for `x86_64` and ARM64 for
 `arm64` or `aarch64`. Download the ZIP and its matching `.sha256` file from
-[Releases](https://github.com/phoenixxlabs/xmas-cli/releases/latest). For example,
-on Apple silicon, run `shasum -a 256 -c xmas-macos-arm64.zip.sha256` before
+[Releases](https://github.com/phoenixxlabs/revl/releases/latest). For example,
+on Apple silicon, run `shasum -a 256 -c revl-macos-arm64.zip.sha256` before
 extracting. On Linux, use `sha256sum -c` with the corresponding checksum file.
-Run the included `./xmas` or follow the [per-user instructions](../README.md#install-on-macos-or-linux).
-To remove that installation, delete only `~/.local/bin/xmas`. Configuration remains
-in `~/.xmas`. macOS downloads are not notarized. To build from a source checkout
+Run the included `./revl` or follow the [per-user instructions](../README.md#install-on-macos-or-linux).
+To remove that installation, delete only `~/.local/bin/revl`. Configuration remains
+in `~/.revl`. macOS downloads are not notarized. To build from a source checkout
 with stable Rust, a C toolchain and CMake, run `cargo install --locked --path .`.
 
 ## Commands
 
 | Command                 | What it does                                           |
 | ----------------------- | ------------------------------------------------------ |
-| `xmas`                  | Detect installed agents on first use, then use saved choices |
-| `xmas --setup`          | Choose the default agent and permission mode again |
-| `xmas -b` or `xmas -y` | Enable YOLO for one interactive session |
-| `xmas --codex`          | Codex instead (`--claude` switches back)               |
-| `xmas --resume [id]`    | Resume a session, with a picker when no id is given    |
-| `xmas --continue`       | Continue the most recent session (`--last` also works) |
-| `xmas sessions [--all]` | List sessions in this folder or use `--all` for every folder       |
-| `xmas --safe`           | Keep the agent's own permission prompts                |
-| `xmas --xmas-default`   | Show or set what plain `xmas` does (see below)         |
-| `xmas --sleigh`         | Send the sleigh across right away                      |
-| `xmas --santa`          | Have the little Santa visit right away                 |
-| `xmas --calm`           | A quieter look (`--festive` sits in between)           |
+| `revl`                  | Detect installed agents on first use, then use saved choices |
+| `revl --setup`          | Choose the default agent and permission mode again |
+| `revl -b` or `revl -y` | Enable YOLO for one interactive session |
+| `revl --codex`          | Codex instead (`--claude` switches back)               |
+| `revl --resume [id]`    | Resume a session, with a picker when no id is given    |
+| `revl --continue`       | Continue the most recent session (`--last` also works) |
+| `revl sessions [--all]` | List sessions in this folder or use `--all` for every folder       |
+| `revl --safe`           | Keep the agent's own permission prompts                |
+| `revl --revl-default`   | Show or set what plain `revl` does (see below)         |
+| `revl --holidays`       | List built-in and configured holidays and their next dates |
+| `revl --holiday NAME`   | Pin a holiday for one run, use `auto` for today or `next` for a countdown |
+| `revl --today`     | List all matching holidays and the automatic choice |
+| `revl --preview`   | Print a single frame locally without opening an agent |
+| `revl --flyby --visit`  | Call the chosen holiday’s flyby and visitor |
+| `revl --sleigh`         | Send the sleigh across right away                      |
+| `revl --santa`          | Have the little Santa visit right away                 |
+| `revl --calm`           | A quieter look (`--festive` sits in between)           |
 
 "Skipping permission prompts" means `claude --dangerously-skip-permissions` and
 `codex --dangerously-bypass-approvals-and-sandbox`. Use `--safe`, or set
 `"yolo": false` in the config, if you want the prompts back.
 
-On the first interactive `xmas` launch, choose **1** for Claude Code or **2** for
+On the first interactive `revl` launch, choose **1** for Claude Code or **2** for
 Codex. With only one installed, that choice is automatic. Press Enter to keep
 the agent’s normal controls or answer **y** to enable YOLO by default.
-An explicit agent skips setup. For example, `xmas --claude -b` and `xmas --claude -y`
-are equivalent, as are `xmas --codex -b` and `xmas --codex -y`. None of these
+An explicit agent skips setup. For example, `revl --claude -b` and `revl --claude -y`
+are equivalent, as are `revl --codex -b` and `revl --codex -y`. None of these
 commands changes your saved preferences. Pipes and utility commands never ask questions.
 
 Use these commands to change the defaults.
 
 ```
-xmas --xmas-default codex      # run Codex by default
-xmas --xmas-default claude     # run Claude Code by default
-xmas --xmas-default safe       # keep permission prompts
-xmas --xmas-default yolo       # skip them
-xmas --xmas-default codex safe # several at once
-xmas --xmas-default            # show the current defaults
+revl --revl-default codex      # run Codex by default
+revl --revl-default claude     # run Claude Code by default
+revl --revl-default safe       # keep permission prompts
+revl --revl-default yolo       # skip them
+revl --revl-default codex safe # several at once
+revl --revl-default holiday diwali # keep a specific theme
+revl --revl-default holiday auto   # return to the calendar
+revl --revl-default               # show the current defaults
 ```
 
-This writes `agent` and `yolo` in the config file. The flags above (`--claude`, `--codex`, `--safe`,
+This updates the selected fields in the config file. The flags above (`--claude`, `--codex`, `--safe`,
 `--yolo`) still override it for a single run.
 
-Anything xmas doesn't recognise is passed to the agent, so `xmas --model opus "fix the tests"` works.
+Anything Revl doesn't recognise is passed to the agent, so `revl --model opus "fix the tests"` works.
 Claude print mode (`-p`), pipes and the agent's own subcommands (`mcp`, `exec`, `update`, ...) run the agent
-directly with no wrapper. When a session ends, xmas prints its id and the commands to resume it.
+directly with no wrapper.
+
+### Resume the right conversation
+
+On exit, Revl looks for the agent’s final resume command, then an explicit ID you
+opened. Without either, it offers a shortcut only if one top-level transcript in
+this folder changed during the session. When the match is ambiguous, use
+`revl --codex sessions` or `revl --claude sessions` to choose by title.
+
+If an older Revl gave you a Codex subagent ID, try `revl --codex --resume <id>`
+again. When the local transcript identifies the main session, Revl opens it and
+shows its ID. The list skips subagents and keeps independent forks. Session files
+are read only.
+
+## Your calendar
+
+The default `auto` mode matches only events happening on the current local date.
+On other days, the neutral star theme shows the weekday and date. The calendar updates
+at local midnight, even in an open session. Use `--holiday next` for the next countdown.
+
+Run `revl --today` to see all matching events. You can check any date without
+changing your clock or saved settings.
+
+```sh
+revl --today=2027-12-25
+revl --preview=2027-03-28
+```
+
+Your own dated entries take priority. Among built-in events, a celebration starting today
+comes before one already in progress. To select only certain events or decide which wins
+on a shared date, set `calendar` to a list of names in priority order.
+
+Run `revl --holidays` to see all available names. A dash in the date column means the
+theme has no known upcoming date. A greeting works without a countdown. Add dates for
+personal occasions like birthdays and anniversaries.
+
+### Date sources and regions
+
+The calendar runs offline. Windows uses your home region. Other systems use the region
+in `LC_ALL`, `LC_TIME` or `LANG`. Set `"region": "GB"`, `"US"` or `"CA"` to override
+detection. Regional additions include Bonfire Night and the usual England and Wales
+[bank holiday dates](https://www.gov.uk/bank-holidays), US Independence Day and Thanksgiving,
+and Canada Day and Canadian Thanksgiving. Boxing Day appears in GB, CA, AU, IE and NZ.
+These are celebrations on civil dates. The calendar does not track every local closure,
+substitute weekday or one-off public holiday. Any theme can be selected in any region.
+
+- [Western Easter](https://aa.usno.navy.mil/faq/easter) and holidays defined by weekdays
+  are calculated each year.
+- Lunar New Year and Mid-Autumn dates cover 2025–2050 using the
+  [Hong Kong Observatory calendar](https://www.hko.gov.hk/en/gts/time/conversion.htm).
+- The 2025–2040 tables use [India's Holi and Diwali dates](https://www.timeanddate.com/holidays/india/2027)
+  and the eight daytime dates of [Hanukkah](https://www.hebcal.com/holidays/chanukah-2027).
+- Ramadan runs from the first fasting day through the day before Eid al-Fitr.
+  Ramadan and both Eids use [UK calendar dates](https://www.timeanddate.com/holidays/uk/2027)
+  for 2025–2040. Future dates are provisional. [Local moon sightings](https://www.timeanddate.com/holidays/uk/ramadan-begins)
+  can change them. Use `holidays.ramadan.date` and `days` to set the local start and duration,
+  and override `holidays.eid.date` or `holidays.eid-al-adha.date` if needed.
+
+After a date table runs out, supply local dates in `holidays`. Past dates are never repeated
+as guesses. All events use civil days, including observances that begin at sunset.
+
+```sh
+revl --holiday lunar-new-year --preview
+revl --holiday "Founders’ Day" --holiday-date 05-06
+revl --holiday birthday --greeting "Happy birthday, Sam!" --holiday-date 09-14
+revl --holiday celebrate --preview --no-particles
+```
+
+Use `--holiday-date` with a selected holiday. New names need a date on the command
+line or an entry in `holidays`. Both `--holiday-date` and `--greeting` show the band for
+that run. A preview always shows the band and includes a flyby if enabled. Add
+`--flyby` to preview one even with `--calm`. Use
+`revl --claude --preview=2027-03-28` to see the Easter header, a sample
+completed turn and the bunny together. The preview doesn't launch Claude.
+
+### A personal calendar
+
+Edit the file printed by `revl --revl-config`. Merge these keys into any settings you
+want to keep. This example adds a three-day event, a list of reunion dates and a
+custom greeting for a built-in theme.
+
+```json
+{
+  "holiday": "auto",
+  "calendar": ["garden", "reunion", "halloween", "new-year"],
+  "holidays": {
+    "garden": {
+      "name": "Garden Festival",
+      "date": "05-06",
+      "days": 3,
+      "greeting": "Welcome to the garden",
+      "motif": "blossom",
+      "colors": ["#FF85AD", "#89E5B8", "#FFDC85", "#BAA0FF"],
+      "glyphs": ["·", "✿", "❀"]
+    },
+    "reunion": {
+      "name": "Family Reunion",
+      "date": ["2027-08-14", "2028-08-12"],
+      "motif": "fireworks"
+    },
+    "halloween": { "greeting": "Trick or treat!" }
+  }
+}
+```
+
+- Use `MM-DD` for an annual event. February 29 waits for the next leap year.
+  Use `YYYY-MM-DD` once or list exact dates in any order. `days` counts the start
+  day and can be 1 to 366. Active events can span New Year.
+- The key is the name to use with `--holiday`, for example `revl --holiday garden`.
+  Use `"holiday": "garden"` to keep it on all year. A pinned theme keeps its greeting
+  after a one-off date passes.
+- Pick four `#RRGGBB` colours and three single-column glyphs, or omit either to use
+  the theme defaults. Holiday names and greetings can contain Unicode.
+- Set `band.text` to a template with `{greeting}`, `{holiday}`, `{date}` and
+  `{countdown}`. The default `{greeting} · {countdown}` drops the countdown on
+  narrow screens and avoids repeating the greeting on the day itself.
+- Live edits and changes of local date refresh the wrapper. A malformed edit leaves the
+  last valid configuration running. Claude reads its own verbs and tips on launch.
 
 ## What you get
 
-Snow falls in empty space only, never over text and never in the prompt box. Flakes that reach one of
-Claude's rules settle into small drifts and melt. Lights run along the same rules and chase while a
-turn is running. The mascot gets a red coat and a Santa hat, and the spinner verbs, tips and the
-finished-turn line are swapped for winter ones. The `--max` look adds a greeting and countdown across
-the top row.
+Claude keeps its own eyes and feet. A small decoration fits into the free row above
+its head, like a New Year crown, Easter ears or an Earth Day sprout. The Codex
+logo takes a larger decoration when there's space. Claude's spinner, completion
+words and conversation colours follow the theme.
 
-### Animated visitors
+Every built-in holiday has its own light string. New Year stars sparkle, Hanukkah and
+Kwanzaa candles flicker, Valentine hearts beat together and Christmas keeps its
+twinkling bulbs. The lights speed up while the agent works. `lights.spacing` sets the
+distance between them.
 
-- A sleigh and reindeer fly through the highest empty rows, dropping presents. This happens every few
-  minutes and sometimes when a turn finishes. It's off in the `--calm` look.
-- A small Santa walks along the bottom to one treat left out for him (cookies, milk, cocoa or the
-  reindeer's carrot), finishes it, says thanks and leaves a present. It's a different treat each time.
-  `xmas --santa` calls him straight away.
-- When Codex clears its startup logo, xmas keeps it as an evergreen wreath behind the snow
-  and sleigh. A Santa hat appears when there’s room. Use `--no-lights` to switch off the
-  twinkling bulbs or set `"codex": { "logo": false }` to hide the entire background logo.
+<p>
+  <img src="images/new-year.png" width="32%" alt="A gold New Year crown above Claude and a firework in flight">
+  <img src="images/easter.png" width="32%" alt="Easter ears and a white rabbit">
+  <img src="images/halloween.png" width="32%" alt="Halloween cat ears and a bat">
+</p>
 
-The sleigh, visitor and snow use blank cells. Lights and drifts follow continuous horizontal
-rules spanning at least 90% of the terminal and 20 columns. Table joints, column gaps
-and inline text keep their original formatting.
+Each personal holiday starts with a motif. Built-in holidays can have their own
+artwork within that motif. Changing a greeting keeps that artwork. Choosing a
+different motif switches to its default effects.
+
+| Motif | Default flyby | Examples of holiday artwork |
+| --- | --- | --- |
+| `fireworks` | Rocket and bursts | Birthday cake, Pride rainbow, New Year’s Eve clock |
+| `hearts` | Winged letter | Anniversary hearts |
+| `blossom` | Butterfly | Holi powders, Easter bunny, Earth Day globe, shamrock |
+| `harvest` | Turning leaf | Thanksgiving pumpkin, Canada Day maple leaf, Kwanzaa kinara |
+| `spooky` | Bat | Halloween cat ears |
+| `lanterns` | Floating lanterns | Diwali diya, Ramadan crescent, Mid-Autumn moon rabbit |
+| `stars` | Shooting star | Eid lantern, Hanukkah menorah, Boxing Day parcel |
+| `christmas` | Sleigh and reindeer | Santa hats and snowdrifts |
+
+Each built-in holiday has its own visitor, such as a New Year rooster, a Ramadan camel
+or a Bonfire Night hedgehog. Personal holidays get a cat. At Christmas, Santa
+visits and snow gathers on prompt borders. The original `--sleigh` and `--santa`
+shortcuts select Christmas unless you explicitly pass another `--holiday`.
+
+Particles and visitors use empty cells above the prompt. Lights follow continuous
+horizontal rules spanning at least 90% of the terminal and 20 columns. Table joints,
+column gaps and inline text keep their formatting. The Codex startup logo stays
+as a tinted backdrop after it clears. Use `--no-logo` to disable logo styling.
+The `--max` preset enables the greeting by default. Use `--band` with other presets.
 
 ### Keyboard shortcuts
 
 | Shortcut | Action |
 | --- | --- |
-| `Ctrl+Alt+S` | Toggle snow |
+| `Ctrl+Alt+S` | Toggle particles |
 | `Ctrl+Alt+L` | Toggle lights |
 | `Ctrl+Alt+P` | Cycle through calm, festive and max |
-| `Ctrl+Alt+R` | Call the sleigh |
-| `Ctrl+Alt+V` | Call Santa |
+| `Ctrl+Alt+R` | Call the flyby |
+| `Ctrl+Alt+V` | Call the visitor |
 
 ## Config
 
-Edit `~/.xmas/config.json` to change the display while xmas is running. Unknown keys are ignored and recorded when logging is enabled.
+Edit `~/.revl/config.json` to change the display while Revl is running. Unknown top-level keys are ignored and recorded when logging is enabled.
 
 ```json
 {
   "preset": "max",
+  "scrollback": 200,
   "agent": "claude",
   "yolo": false,
   "snow": { "enabled": true, "density": 0.011, "wind": 1 },
@@ -117,39 +263,57 @@ Edit `~/.xmas/config.json` to change the display while xmas is running. Unknown 
 }
 ```
 
-`claude.settings` is merged over the winter settings xmas hands to Claude, for example
-`{ "editorMode": "vim" }`. `XMAS_CLAUDE_BIN` and `XMAS_CODEX_BIN` override which binary is run.
-`xmas --xmas-config` prints the file path.
+The `snow` section controls all particle styles. `--no-particles` and `--no-snow` are aliases.
+Use `snow.glyphs.far`, `mid` and `near` to override individual glyphs across themes.
+
+`claude.settings` is merged over the holiday settings Revl hands to Claude, for example
+`{ "editorMode": "vim" }`. `REVL_CLAUDE_BIN` and `REVL_CODEX_BIN` override which binary is run.
+`revl --revl-config` prints the file path.
+
+Claude Code joins spinner lists from all of its settings files. If you have `spinnerVerbs` or
+`spinnerTipsOverride` in `~/.claude/settings.json`, those lines appear alongside the holiday's.
+Remove them there to see only the holiday. `revl --revl-doctor` tells you if this applies.
+
+### Coming from xmas
+
+The first run copies `~/.xmas/config.json` to `~/.revl` and leaves the original alone. The old
+`--xmas-*` flags and `XMAS_*` variables still work. When both names are set, `REVL_*` wins.
+
+Run `xmas --xmas-update` to move an existing install to Revl. The `xmas` command keeps working.
+The next session started with it adds `revl` to the same folder, and later updates keep both current.
 
 ## Diagnostics
 
-- `xmas --xmas-help` prints wrapper options. `xmas --claude --help` prints the agent’s help.
-- `xmas --xmas-doctor` checks the PTY, both executables, configuration and winter settings. It reports a missing agent even if you only use the other one.
-- `--xmas-log` writes diagnostics to the xmas home directory. Use `--xmas-log=path` or `XMAS_LOG` to choose another file.
-- `--xmas-plain` mirrors the child without the winter layer. `--xmas-no-settings` skips Claude settings injection.
-- `XMAS_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` select the respective configuration directories.
+- `revl --revl-help` prints wrapper options. `revl --claude --help` prints the agent’s help.
+- `revl --revl-doctor` checks the PTY, both executables, configuration and holiday settings. It reports a missing agent even if you only use the other one.
+- `--revl-log` writes diagnostics to the Revl home directory. Use `--revl-log=path` or `REVL_LOG` to choose another file.
+- `--revl-plain` mirrors the child without the animated overlay. `--revl-no-settings` skips Claude settings injection.
+- `REVL_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` select the respective configuration directories.
 
 ## Updates
 
-Run `xmas --update` to compare installed and latest versions immediately. This command
-does not launch an agent or install anything. The [PhoenixxLabs feed](https://cdn.phoenixxlabs.com/xmas-cli/latest.json)
-mirrors stable GitHub releases every minute. If the feed is unavailable, xmas
-checks GitHub directly. Interactive sessions check for xmas and agent updates once a day.
-Set `"updateCheck": false` or `XMAS_NO_UPDATE_CHECK=1` to disable background checks.
+Run `revl --update` to compare installed and latest versions immediately. This command
+does not launch an agent or install anything. The [PhoenixxLabs feed](https://cdn.phoenixxlabs.com/revl/latest.json)
+mirrors stable GitHub releases every minute. If the feed is unavailable, Revl
+checks GitHub directly. Interactive sessions check for Revl and agent updates once a day.
+Set `"updateCheck": false` or `REVL_NO_UPDATE_CHECK=1` to disable background checks.
 
-Run `xmas --xmas-update` to install the latest stable version directly in your terminal.
-xmas verifies the archive size, SHA-256 digest and executable version, then replaces
+Run `revl --revl-update` to install the latest stable version directly in your terminal.
+Revl verifies the archive size, SHA-256 digest and executable version, then replaces
 the copy you launched. Its directory must be writable. Existing sessions keep running.
 Your settings stay in place. Releases before 0.4.1 need a one-time upgrade via
-[Releases](https://github.com/phoenixxlabs/xmas-cli/releases/latest) or Cargo.
+[Releases](https://github.com/phoenixxlabs/revl/releases/latest) or Cargo.
 
-Use `xmas --xmas-update-agents` to check Claude and Codex separately. Agent updates
+Use `revl --revl-update-agents` to check Claude and Codex separately. Agent updates
 require confirmation. A decline lasts until the next version. Automatic Codex installation is only available for recognised npm installations.
 
 ## Scrollback
 
-Use the mouse wheel to move three lines at a time through up to 2,000 lines of
-normal terminal output. Type to return to the live prompt. The greeting stays
+Use the mouse wheel to move three lines at a time through normal terminal output.
+The default `"scrollback": 200` keeps up to 200 lines. Use `0` to disable local history,
+or `2000` to request the previous depth. Values are clamped to 0–10,000. Above 200 columns,
+fewer rows are kept to limit memory. The overall ceiling is one million history cells.
+Type to return to the live prompt. The greeting stays
 in place while you scroll. On narrow screens the countdown disappears first.
 
 Applications that request mouse input or use the alternate screen handle their

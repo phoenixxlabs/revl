@@ -27,12 +27,12 @@ pub fn agent(s: &str) -> String {
 }
 
 pub fn brand() -> String {
-    format!("{} {}", ice("❄"), snow("xmas"))
+    format!("{} {}", ice("✦"), snow("revl"))
 }
 
 pub fn help() {
     let mut lines = include_str!("../assets/help.txt").lines();
-    let title = lines.next().unwrap().trim_start_matches("❄ xmas");
+    let title = lines.next().unwrap().trim_start_matches("✦ revl");
     println!("{}{}", brand(), frost(title));
     for line in lines {
         if line.starts_with("  ")

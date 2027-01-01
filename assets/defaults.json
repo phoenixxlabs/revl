@@ -1,6 +1,7 @@
 {
   "preset": "festive",
   "fps": 60,
+  "scrollback": 200,
   "snow": {
     "enabled": true,
     "density": 0.011,
@@ -22,7 +23,7 @@
   },
   "band": {
     "enabled": false,
-    "text": "Merry Christmas · {countdown}"
+    "text": "{greeting} · {countdown}"
   },
   "words": {
     "enabled": true

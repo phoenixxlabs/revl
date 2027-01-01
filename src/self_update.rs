@@ -13,6 +13,49 @@ use zip::ZipArchive;
 
 const MAX_EXE: u64 = 64 * 1024 * 1024;
 
+/// Running under the name from before the rename, usually after `xmas --xmas-update`.
+pub fn legacy() -> bool {
+    env::current_exe().is_ok_and(|p| named(&p, "xmas"))
+}
+
+fn named(path: &Path, name: &str) -> bool {
+    path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case(name))
+}
+
+/// Add revl beside xmas, so the new command works without running Setup again.
+pub fn adopt() -> Result<()> {
+    let exe = env::current_exe()?;
+    add_beside(&exe, &exe.with_file_name(format!("revl{}", env::consts::EXE_SUFFIX)))
+}
+
+fn add_beside(exe: &Path, new: &Path) -> Result<()> {
+    if !new.exists() {
+        let staged = tempfile::NamedTempFile::new_in(exe.parent().context("missing executable directory")?)?.into_temp_path();
+        fs::copy(exe, &staged)?;
+        staged.persist_noclobber(new)?;
+    }
+    Ok(())
+}
+
+/// Keep the other command in step when both names are installed together.
+fn update_twin(exe: &Path, stage: &Path) -> Result<()> {
+    let name = if named(exe, "xmas") { "revl" } else { "xmas" };
+    let twin = exe.with_file_name(format!("{name}{}", env::consts::EXE_SUFFIX));
+    if !twin.is_file() {
+        return Ok(());
+    }
+    // Only replace our own program, not an unrelated file with the same name.
+    let output = Command::new(&twin).arg("--xmas-version").env("XMAS_NO_UPDATE_CHECK", "1").output()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let ours = text.trim().strip_prefix(name).is_some_and(|v| crate::release::stable_tag(&format!("v{}", v.trim())).is_some());
+    if ours {
+        let copy = stage.join("twin");
+        fs::copy(exe, &copy)?;
+        fs::rename(copy, twin)?;
+    }
+    Ok(())
+}
+
 fn verified_archive(mut input: impl Read, asset: &Asset) -> Result<fs::File> {
     let mut archive = tempfile::tempfile()?;
     let mut hash = Sha256::new();
@@ -41,7 +84,7 @@ fn verified_archive(mut input: impl Read, asset: &Asset) -> Result<fs::File> {
 
 fn download(url: &str, asset: &Asset) -> Result<fs::File> {
     let mut response = ureq::get(url)
-        .header("User-Agent", concat!("xmas-cli/", env!("CARGO_PKG_VERSION")))
+        .header("User-Agent", concat!("revl/", env!("CARGO_PKG_VERSION")))
         .config()
         .timeout_global(Some(Duration::from_secs(90)))
         .build()
@@ -52,7 +95,7 @@ fn download(url: &str, asset: &Asset) -> Result<fs::File> {
 
 fn extract(archive: fs::File, path: &Path) -> Result<()> {
     let mut zip = ZipArchive::new(archive)?;
-    let name = if cfg!(windows) { "xmas.exe" } else { "xmas" };
+    let name = if cfg!(windows) { "revl.exe" } else { "revl" };
     let mut entry = zip.by_name(name)?;
     let size = entry.size();
     ensure!(entry.is_file() && (1..=MAX_EXE).contains(&size), "invalid executable entry");
@@ -69,13 +112,13 @@ fn extract(archive: fs::File, path: &Path) -> Result<()> {
 
 fn verify(path: &Path, version: &str) -> Result<()> {
     let result = Command::new(path)
-        .arg("--xmas-version")
-        .env("XMAS_NO_UPDATE_CHECK", "1")
-        .env("XMAS_HOME", path.parent().context("missing staging folder")?)
+        .arg("--revl-version")
+        .env("REVL_NO_UPDATE_CHECK", "1")
+        .env("REVL_HOME", path.parent().context("missing staging folder")?)
         .output()?;
     ensure!(
-        result.status.success() && String::from_utf8_lossy(&result.stdout).trim() == format!("xmas {version}"),
-        "downloaded xmas failed its version check"
+        result.status.success() && String::from_utf8_lossy(&result.stdout).trim() == format!("revl {version}"),
+        "downloaded revl failed its version check"
     );
     Ok(())
 }
@@ -93,13 +136,14 @@ fn replace(exe: &Path, staged: &Path, version: &str) -> Result<()> {
         return Err(err.into());
     }
     use winreg::{RegKey, enums::*};
-    let entry = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PhoenixxLabs.xmas";
-    if let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(entry, KEY_READ | KEY_SET_VALUE)
+    let name = if named(exe, "xmas") { "xmas" } else { "revl" };
+    let entry = format!(r"Software\Microsoft\Windows\CurrentVersion\Uninstall\PhoenixxLabs.{name}");
+    if let Ok(key) = RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(&entry, KEY_READ | KEY_SET_VALUE)
         && let Ok(folder) = key.get_value::<String, _>("InstallLocation")
-        && Path::new(&folder).join("xmas.exe").canonicalize().ok() == Some(exe.to_owned())
+        && Path::new(&folder).join(format!("{name}.exe")).canonicalize().ok() == Some(exe.to_owned())
         && let Err(err) = key.set_value("DisplayVersion", &version)
     {
-        eprintln!("xmas: could not refresh the version in Windows Settings: {err}");
+        eprintln!("revl: could not refresh the version in Windows Settings: {err}");
     }
     Ok(())
 }
@@ -117,14 +161,14 @@ pub fn install(release: &Release, cdn: bool) -> Result<()> {
     let exe = env::current_exe()?.canonicalize()?;
     let parent = exe.parent().context("missing executable directory")?;
     let stage = tempfile::Builder::new()
-        .prefix(".xmas-update-")
+        .prefix(".revl-update-")
         .tempdir_in(parent)
         .with_context(|| format!("cannot stage an update in {}", parent.display()))?;
-    let staged = stage.path().join(if cfg!(windows) { "xmas.exe" } else { "xmas" });
+    let staged = stage.path().join(if cfg!(windows) { "revl.exe" } else { "revl" });
     println!("Downloading {} ({} bytes)...", asset.name, asset.size);
     let github = || download(&format!("https://github.com/{REPO}/releases/download/v{version}/{}", asset.name), asset);
     let archive = if cdn {
-        download(&format!("https://cdn.phoenixxlabs.com/xmas-cli/{version}/{}", asset.name), asset).or_else(|err| {
+        download(&format!("https://cdn.phoenixxlabs.com/revl/{version}/{}", asset.name), asset).or_else(|err| {
             eprintln!("CDN download failed ({err}). Retrying the same digest on GitHub.");
             github()
         })?
@@ -138,7 +182,10 @@ pub fn install(release: &Release, cdn: bool) -> Result<()> {
         if !exe.exists() {
             return Err(err).with_context(|| format!("recovery files kept at {}", stage.keep().display()));
         }
-        return Err(err).context("could not replace xmas");
+        return Err(err).context("could not replace revl");
+    }
+    if let Err(err) = update_twin(&exe, stage.path()) {
+        eprintln!("revl: the other installed command was left unchanged, close it and update again: {err:#}");
     }
     Ok(())
 }
@@ -161,13 +208,29 @@ mod tests {
     }
 
     #[test]
+    fn the_new_command_is_added_once() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let (old, new) = (dir.path().join("xmas"), dir.path().join("revl"));
+        fs::write(&old, "one")?;
+        add_beside(&old, &new)?;
+        fs::write(&old, "two")?;
+        add_beside(&old, &new)?;
+        assert_eq!(fs::read(&new)?, b"one");
+        // An unrelated or broken program of the same name is never replaced.
+        let _ = update_twin(&dir.path().join(format!("revl{}", env::consts::EXE_SUFFIX)), dir.path());
+        assert_eq!(fs::read(&old)?, b"two");
+        assert_eq!(fs::read_dir(dir.path())?.count(), 2);
+        Ok(())
+    }
+
+    #[test]
     fn stage_only_the_platform_binary() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("staged");
         let mut zip = zip::ZipWriter::new(tempfile::tempfile()?);
         let opts = zip::write::SimpleFileOptions::default();
         zip.start_file("ignored", opts)?;
-        zip.start_file(if cfg!(windows) { "xmas.exe" } else { "xmas" }, opts)?;
+        zip.start_file(if cfg!(windows) { "revl.exe" } else { "revl" }, opts)?;
         zip.write_all(b"test")?;
         extract(zip.finish()?, &path)?;
         assert_eq!(fs::read(&path)?, b"test");

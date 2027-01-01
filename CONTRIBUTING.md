@@ -1,4 +1,4 @@
-# Contributing to xmas
+# Contributing to Revl
 
 Use the current stable Rust toolchain. On Windows, install the MSVC C++ Build Tools,
 Windows SDK and CMake. Linux and macOS builds need CMake and a native C compiler.
@@ -12,13 +12,26 @@ cargo test --locked --all-targets
 cargo build --release --locked
 ```
 
-The suite includes a nested PTY test. The ignored `fixture` entry is the child process
-launched by that test. It needs neither an account nor a locally installed agent.
+The suite includes nested PTY tests. They launch the ignored fixture entries as child
+processes and need neither an account nor a locally installed agent. The Windows
+[memory benchmark](docs/ARCHITECTURE.md#measuring-memory-on-windows) runs separately.
 
 For rendering changes, check the greeting, input area, animated sprites, Unicode and
 resizing. For launch changes, check direct execution, forwarded arguments and exit codes.
 Keep changes and commits focused. Start each commit subject with a verb and describe the
 observable change.
+
+## Preview without an agent
+
+Use a UTF-8 terminal. `--preview` draws a deterministic frame, so you can compare
+artwork and palettes across changes. The screenshot example uses the debug executable.
+
+```sh
+cargo build --locked
+cargo run --locked -- --holidays
+cargo run --locked -- --preview --holiday eid
+cargo run --locked --example shot -- --args "--preview=2027-10-29" --cols 64 --rows 11 --wait 700 --out shots/diwali.png
+```
 
 ## Optional checks with installed agents
 
@@ -32,7 +45,7 @@ cargo run --locked --example shot -- --out shots/idle.png --args "--max --sleigh
 cargo run --locked --example shot -- --args "--codex" --cols 130 --rows 38 --out shots/codex.png
 ```
 
-The screenshot tool uses an isolated xmas and Claude home unless you pass `--theme-home`.
+The screenshot tool uses an isolated Revl and Claude home unless you pass `--theme-home`.
 Use `--font` for a custom TrueType font, `--bin` for a Claude fixture, `--cwd` for the working
 directory and `--dump` for text output. To capture a second frame, use `--type`, `--then`
 and `--out2`. A third frame uses `--then2` and `--out3`. Delays are in milliseconds.

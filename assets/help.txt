@@ -1,6 +1,6 @@
-❄ xmas  Winter wrapper for Claude Code and Codex
+✦ revl  Holidays for Claude Code and Codex
 
-  xmas                       Detect agents on first use, then use saved defaults
+  revl                       Detect agents on first use, then use saved defaults
   --setup                    Choose the default agent and permissions again
   --claude / --codex         Choose an agent for this run
   --safe                     Keep the agent's own controls for this run
@@ -8,21 +8,30 @@
   --resume [id], -r          Resume a session or open the picker
   --continue, --last         Continue the latest session
   sessions [--all] [-n N]    List saved sessions and IDs
-  --xmas-default [values]    Show defaults or set claude, codex, safe or yolo
-  --calm --festive --max     Pick a look
-  --no-snow --no-lights      Disable individual effects
-  --no-logo --band           Disable the hat or enable the greeting
-  --sleigh --santa           Call the sleigh or visitor
-  --xmas-plain               Mirror the child without decorations
-  --xmas-no-settings         Skip Claude settings injection
-  --xmas-log[=path]          Enable diagnostic logging
-  --xmas-doctor              Check PTY, binaries, settings and config
-  --update                   Check the latest xmas version without installing
-  --xmas-update              Install the latest xmas in place
-  --xmas-update-agents       Check for Claude and Codex updates separately
-  --xmas-config              Print config path
-  --xmas-version             Print version
+  --revl-default [values]    Set claude, codex, safe, yolo or holiday NAME
 
-xmas-cli by Phoenixx (PhoenixxLabs) · PolyForm Noncommercial 1.0.0
+  --holidays                 List built-in and custom celebrations
+  --holiday NAME             Pin a theme, auto for today, next for a countdown
+  --today[=YYYY-MM-DD]  Show matching holidays on the local calendar
+  --holiday-date DATE        Count down to MM-DD or YYYY-MM-DD
+  --greeting TEXT            Change the greeting for this run
+  --preview[=YYYY-MM-DD] Preview a date without launching an agent
+  --calm --festive --max     Choose animation intensity
+  --no-particles --no-lights Disable individual effects (--no-snow also works)
+  --no-logo --band           Disable logo styling or enable the greeting
+  --flyby --visit            Call this holiday's flyby or visitor
+  --sleigh --santa           Christmas shortcuts
+
+  --revl-plain               Mirror the child without decorations
+  --revl-no-settings         Skip Claude settings injection
+  --revl-log[=path]          Enable diagnostic logging
+  --revl-doctor              Check PTY, binaries, settings and config
+  --update                   Check the latest Revl version without installing
+  --revl-update              Install the latest Revl in place
+  --revl-update-agents       Check for Claude and Codex updates separately
+  --revl-config              Print config path
+  --revl-version             Print version
+
+Revl by PhoenixxLabs · PolyForm Noncommercial 1.0.0
 Other arguments pass through to the agent. Use -- to end wrapper options.
-Ctrl+Alt+S snow · L lights · P look · R sleigh · V visitor
+Ctrl+Alt+S particles · L lights · P intensity · R flyby · V visitor

@@ -1,6 +1,6 @@
 //! Attach hyperlinks to printed URLs and existing paths without replacing explicit OSC 8 links.
 
-use crate::screen::{Flags, Grid, Hyperlink};
+use crate::screen::{Cell, Flags, Grid, Hyperlink};
 use regex::Regex;
 use std::{path::PathBuf, sync::LazyLock};
 use url::Url;
@@ -100,13 +100,18 @@ pub fn scan(grid: &mut Grid) {
                 uri
             };
             let link = Hyperlink::new(Some(uri.as_str()), uri.clone());
-            for c in &mut grid[y][start..end] {
-                c.set_hyperlink(Some(link.clone()))
-            }
-            if let Some(range) = extra {
-                for c in &mut grid[y + 1][range] {
-                    c.set_hyperlink(Some(link.clone()))
+            // The common case needs one shared CellExtra for the whole URL.
+            // Preserve existing combining marks and underline colours.
+            let mut shared = Cell::default();
+            shared.set_hyperlink(Some(link.clone()));
+            let attach = |cells: &mut [Cell]| {
+                for c in cells {
+                    if c.extra.is_none() { c.extra.clone_from(&shared.extra) } else { c.set_hyperlink(Some(link.clone())) }
                 }
+            };
+            attach(&mut grid[y][start..end]);
+            if let Some(range) = extra {
+                attach(&mut grid[y + 1][range]);
             }
         }
     }
@@ -117,8 +122,12 @@ fn links() {
     let mut g: Grid = ["https://example.com/a", "  bc. Cargo.toml:12  "]
         .map(|s| s.chars().map(|c| crate::screen::Cell { c, ..Default::default() }).collect())
         .into();
+    g[0][9].push_zerowidth('\u{301}');
     scan(&mut g);
     assert_eq!(g[1][2].hyperlink().unwrap().uri(), "https://example.com/abc");
+    assert!(std::sync::Arc::ptr_eq(g[0][0].extra.as_ref().unwrap(), g[1][2].extra.as_ref().unwrap()));
+    assert_eq!(g[0][9].zerowidth(), Some(&['\u{301}'][..]));
+    assert_eq!(g[0][8].zerowidth(), Some(&[][..]));
     assert!(g[1][4].hyperlink().is_none());
     assert!(g[1][7].hyperlink().unwrap().uri().ends_with("/Cargo.toml"));
 }

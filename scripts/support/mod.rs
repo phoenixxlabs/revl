@@ -35,12 +35,12 @@ pub struct Session {
 pub fn wrapper() -> Result<CommandBuilder> {
     // Cargo supplies the binary location to integration tests. Standalone
     // examples use the executable in the corresponding profile directory.
-    let path = match option_env!("CARGO_BIN_EXE_xmas") {
+    let path = match option_env!("CARGO_BIN_EXE_revl") {
         Some(path) => std::path::PathBuf::from(path),
-        None => env::current_exe()?.parent().unwrap().parent().unwrap().join(format!("xmas{}", env::consts::EXE_SUFFIX)),
+        None => env::current_exe()?.parent().unwrap().parent().unwrap().join(format!("revl{}", env::consts::EXE_SUFFIX)),
     };
     if !path.is_file() {
-        bail!("build xmas with cargo build first")
+        bail!("build revl with cargo build first")
     }
     let mut cmd = CommandBuilder::new(path);
     for (k, _) in env::vars_os() {
@@ -48,7 +48,7 @@ pub fn wrapper() -> Result<CommandBuilder> {
             cmd.env_remove(k)
         }
     }
-    cmd.env("XMAS_NO_UPDATE_CHECK", "1");
+    cmd.env("REVL_NO_UPDATE_CHECK", "1");
     cmd.arg("--safe");
     cmd.cwd(env::current_dir()?);
     Ok(cmd)

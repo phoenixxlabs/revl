@@ -1,6 +1,7 @@
 //! Separate wrapper flags from arguments owned by Claude Code and Codex.
 
 use crate::config::{self, Config};
+use crate::holiday::Selection;
 use std::{
     env,
     path::{Path, PathBuf},
@@ -9,6 +10,8 @@ use std::{
 
 #[derive(Default)]
 pub struct Options {
+    holiday: Selection,
+    inspect_date: Option<String>,
     pub agent: Option<String>,
     pub preset: Option<String>,
     pub yolo: Option<bool>,
@@ -25,11 +28,22 @@ pub struct Options {
     effects: Vec<String>,
 }
 
+/// Accept the flags from before the rename, and a prefix on any wrapper option.
+fn canonical(arg: &str) -> String {
+    let Some(rest) = arg.strip_prefix("--revl-").or_else(|| arg.strip_prefix("--xmas-")) else { return arg.into() };
+    match rest.split('=').next() {
+        Some("preview" | "today" | "holidays" | "setup") => format!("--{rest}"),
+        _ => format!("--revl-{rest}"),
+    }
+}
+
 impl Options {
     pub fn parse(args: impl Iterator<Item = String>) -> Self {
         let mut a = args.peekable();
         let mut p = Self::default();
-        while let Some(s) = a.next() {
+        let mut christmas = false;
+        while let Some(raw) = a.next() {
+            let s = canonical(&raw);
             match s.as_str() {
                 "--" => {
                     p.rest.extend(a);
@@ -40,28 +54,55 @@ impl Options {
                 "--update" => p.action = "check-update".into(),
                 "--safe" => p.yolo = Some(false),
                 "--yolo" | "-b" | "-y" => p.yolo = Some(true),
-                "--setup" | "--xmas-setup" => p.action = "setup".into(),
+                "--setup" => p.action = "setup".into(),
                 "--continue" | "--last" => p.last = true,
                 "--resume" | "-r" => p.resume = Some(a.next_if(|v| !v.starts_with('-')).unwrap_or_default()),
-                "--xmas-default" => {
+                _ if s.starts_with("--resume=") => p.resume = Some(s[9..].into()),
+                "--revl-default" => {
                     let mut words = vec![];
                     while let Some(w) = a.next_if(|w| !w.starts_with('-')) {
                         words.push(w)
                     }
                     p.defaults = Some(words)
                 }
-                "--xmas-plain" => p.plain = true,
-                "--xmas-no-settings" => p.no_settings = true,
-                "--santa" => p.santa = true,
-                "--sleigh" => p.sleigh = true,
-                "--no-snow" | "--no-lights" | "--no-logo" | "--band" => p.effects.push(s),
-                "--xmas-config" | "--xmas-update-agents" | "--xmas-update" | "--xmas-help" | "--xmas-version" | "--xmas-doctor" => {
+                "--revl-plain" => p.plain = true,
+                "--revl-no-settings" => p.no_settings = true,
+                "--santa" | "--sleigh" => {
+                    christmas = true;
+                    p.santa |= s == "--santa";
+                    p.sleigh |= s == "--sleigh";
+                }
+                "--visit" => p.santa = true,
+                "--flyby" => p.sleigh = true,
+                "--holidays" => p.action = "holidays".into(),
+                "--preview" | "--today" => p.action = s[2..].into(),
+                _ if s.starts_with("--preview=") || s.starts_with("--today=") => {
+                    let (action, date) = s[2..].split_once('=').unwrap();
+                    p.action = action.to_owned();
+                    p.inspect_date = Some(date.into());
+                }
+                _ if matches!(s.split('=').next(), Some("--holiday" | "--holiday-date" | "--greeting")) => {
+                    let (key, value) = match s.split_once('=') {
+                        Some((key, v)) => (key, v.to_owned()),
+                        None => (s.as_str(), a.next_if(|v| !v.starts_with('-')).unwrap_or_default()),
+                    };
+                    match key {
+                        "--holiday" => p.holiday.id = Some(value),
+                        "--holiday-date" => p.holiday.date = Some(value),
+                        _ => p.holiday.greeting = Some(value),
+                    }
+                }
+                "--no-snow" | "--no-particles" | "--no-lights" | "--no-logo" | "--band" => p.effects.push(s),
+                "--revl-config" | "--revl-update-agents" | "--revl-update" | "--revl-help" | "--revl-version" | "--revl-doctor" => {
                     p.action = s[7..].into()
                 }
-                "--xmas-log" => p.log = Some(config::home("xmas").join("xmas.log")),
-                _ if s.starts_with("--xmas-log=") => p.log = Some(s[11..].into()),
-                _ => p.rest.push(s),
+                "--revl-log" => p.log = Some(config::home("revl").join("revl.log")),
+                _ if s.starts_with("--revl-log=") => p.log = Some(s[11..].into()),
+                _ => p.rest.push(raw),
             }
+        }
+        if christmas && p.holiday.id.is_none() {
+            p.holiday.id = Some("christmas".into());
         }
         if p.agent.is_none() && matches!(&p.rest[..], [v] if matches!(v.as_str(), "help" | "-h" | "--help")) {
             p.action = "help".into()
@@ -69,20 +110,34 @@ impl Options {
         p
     }
 
-    pub fn config(&self, file: &serde_json::Value, preset: Option<&str>) -> Config {
-        let mut c = config::resolve(file, preset.or(self.preset.as_deref()));
+    pub fn date(&self) -> anyhow::Result<chrono::NaiveDate> {
+        if matches!(self.action.as_str(), "preview" | "today")
+            && let Some(date) = &self.inspect_date
+        {
+            let parsed = date.parse::<chrono::NaiveDate>().ok().filter(|d| d.to_string() == *date);
+            return parsed.ok_or_else(|| anyhow::anyhow!("expected a valid YYYY-MM-DD date"));
+        }
+        Ok(chrono::Local::now().date_naive())
+    }
+
+    pub fn config(&self, file: &serde_json::Value, preset: Option<&str>) -> anyhow::Result<Config> {
+        let mut c = config::resolve(file, preset.or(self.preset.as_deref()), &self.holiday, self.date()?)?;
+        c.band.enabled |= self.holiday.greeting.is_some() || self.holiday.date.is_some();
         for f in &self.effects {
             match f.as_str() {
-                "--no-snow" => c.snow.enabled = false,
+                "--no-snow" | "--no-particles" => c.snow.enabled = false,
                 "--no-lights" => c.lights.enabled = false,
-                "--no-logo" => c.logo.enabled = false,
+                "--no-logo" => {
+                    c.logo.enabled = false;
+                    c.codex.logo = false;
+                }
                 "--band" => c.band.enabled = true,
                 _ => (),
             }
         }
         c.flyby.enabled |= self.sleigh;
         c.visit.enabled |= self.santa;
-        c
+        Ok(c)
     }
 
     pub fn interactive(&self, agent: &str) -> bool {
@@ -135,11 +190,29 @@ impl Options {
                 {
                     out.push(id.clone())
                 }
+            } else if self.last && matches!(sub, Some("resume" | "fork")) {
+                out.extend(self.rest.clone());
+                out.push("--last".into());
+                return out;
             }
         }
         out.extend(self.rest.clone());
         out
     }
+}
+
+/// Only use explicit IDs. A picker, name, or fork may open a different thread.
+pub fn requested_id(agent: &str, args: &[String]) -> Option<usize> {
+    let opt = |flag: &str| args.iter().position(|s| s == flag).map(|i| i + 1);
+    let index = if agent == "codex" {
+        opt("resume")?
+    } else {
+        if args.iter().any(|s| matches!(s.as_str(), "--fork-session" | "--continue")) {
+            return None;
+        }
+        opt("--resume").or_else(|| opt("-r")).or_else(|| opt("--session-id"))?
+    };
+    crate::sessions::valid_id(args.get(index)?).then_some(index)
 }
 
 fn executable(path: &Path) -> bool {
@@ -154,7 +227,7 @@ fn executable(path: &Path) -> bool {
 
 pub fn binary(agent: &str, c: &Config) -> Option<PathBuf> {
     let configured = if agent == "claude" { &c.claude.bin } else { &c.codex.bin };
-    for p in [env::var_os(format!("XMAS_{}_BIN", agent.to_uppercase())).map(PathBuf::from), configured.clone()].into_iter().flatten() {
+    for p in [config::var(&format!("{}_BIN", agent.to_uppercase())).map(PathBuf::from), configured.clone()].into_iter().flatten() {
         if p.is_file() {
             return Some(p);
         }
@@ -219,6 +292,7 @@ mod tests {
 
     #[test]
     fn routing() {
+        assert_eq!(parse("--holiday eid -- --holiday auto --flyby").rest, ["--holiday", "auto", "--flyby"]);
         for s in ["auth", "mcp list", "-p hi", "--version"] {
             assert!(!parse(s).interactive("claude"))
         }
@@ -227,15 +301,21 @@ mod tests {
         }
         assert!(!parse("exec hi").interactive("codex"));
         assert_eq!(parse("--update").action, "check-update");
-        assert_eq!(parse("--xmas-update").action, "update");
-        assert_eq!(parse("--xmas-update-agents").action, "update-agents");
+        assert_eq!(parse("--revl-update").action, "update");
+        assert_eq!(parse("--revl-update-agents").action, "update-agents");
+        for name in ["default", "update", "preview=2027-01-01", "today", "log=x"] {
+            let (old, new) = (parse(&format!("--xmas-{name}")), parse(&format!("--revl-{name}")));
+            assert!(old.rest.is_empty());
+            assert_eq!((old.action, old.inspect_date, old.log, old.defaults), (new.action, new.inspect_date, new.log, new.defaults));
+        }
+        assert_eq!(parse("--xmas-unknown").rest, ["--xmas-unknown"]);
         assert_eq!(parse("-- --update").rest, ["--update"]);
         assert_eq!(parse("-- --safe --max").rest, ["--safe", "--max"]);
     }
 
     #[test]
     fn launch() {
-        let c = config::resolve(&serde_json::json!({}), None);
+        let c = parse("").config(&serde_json::json!({}), None).unwrap();
         assert!(!parse("").args("codex", &c, None).iter().any(|s| s.starts_with("--dangerously")));
         assert!(!parse("--safe").args("codex", &c, None).iter().any(|s| s.starts_with("--dangerously")));
         assert_eq!(parse("--safe --resume abc").args("claude", &c, None), ["--resume", "abc"]);
@@ -248,10 +328,29 @@ mod tests {
     }
 
     #[test]
+    fn resume_id_tracks_the_actual_command_and_ignores_forks() {
+        let id = "00000000-0000-4000-8000-000000000001";
+        let c = parse("").config(&serde_json::json!({}), None).unwrap();
+        for agent in ["codex", "claude"] {
+            for args in [format!("--resume={id}"), format!("--resume {id}"), format!("-r {id}")] {
+                let launched = parse(&args).args(agent, &c, None);
+                assert_eq!(launched[requested_id(agent, &launched).unwrap()], id);
+            }
+        }
+        let last = parse("resume --last").args("codex", &c, None);
+        assert!(last.ends_with(&["resume".into(), "--last".into()]));
+        for (agent, args) in
+            [("codex", format!("fork {id}")), ("claude", format!("--fork-session --resume {id}")), ("codex", "--resume project".to_owned())]
+        {
+            assert_eq!(requested_id(agent, &parse(&args).args(agent, &c, None)), None);
+        }
+    }
+
+    #[test]
     fn one_run_permissions() {
         for (agent, bypass) in [("claude", "--dangerously-skip-permissions"), ("codex", "--dangerously-bypass-approvals-and-sandbox")] {
             for saved in [true, false] {
-                let c = config::resolve(&serde_json::json!({"yolo":saved}), None);
+                let c = parse("").config(&serde_json::json!({"yolo":saved}), None).unwrap();
                 let uses = |args: &str| parse(args).args(agent, &c, None).iter().any(|a| a == bypass);
                 assert_eq!(uses(""), saved);
                 assert!(!uses("-b --safe"));

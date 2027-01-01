@@ -112,11 +112,11 @@ fn main() -> Result<()> {
         cmd.cwd(dir)
     }
     if let Some(bin) = opt("--bin") {
-        cmd.env("XMAS_CLAUDE_BIN", std::path::absolute(bin)?)
+        cmd.env("REVL_CLAUDE_BIN", std::path::absolute(bin)?)
     }
     let tmp = tempfile::tempdir()?;
     if !args.iter().any(|s| s == "--theme-home") {
-        cmd.env("XMAS_HOME", tmp.path());
+        cmd.env("REVL_HOME", tmp.path());
         cmd.env("CLAUDE_CONFIG_DIR", tmp.path().join("claude"))
     }
     let w = opt("--cols").unwrap_or("130").parse()?;

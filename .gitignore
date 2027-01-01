@@ -2,7 +2,7 @@
 /dist/
 /shots/
 /node_modules/
-/.xmas-test*
+/.revl-test*
 /.cargo/*
 !/.cargo/config.toml
 *.log

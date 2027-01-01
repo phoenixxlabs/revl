@@ -1117,6 +1117,35 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
+name = "revl"
+version = "0.5.0"
+dependencies = [
+ "alacritty_terminal",
+ "anyhow",
+ "chrono",
+ "crossterm",
+ "ctrlc",
+ "fastrand",
+ "fontdue",
+ "open",
+ "png",
+ "portable-pty",
+ "regex-lite",
+ "self-replace",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "unicode-width",
+ "ureq",
+ "url",
+ "walkdir",
+ "windows-sys 0.101.0",
+ "winreg 0.56.0",
+ "zip",
+]
+
+[[package]]
 name = "ring"
 version = "0.17.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1881,35 +1910,6 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
-
-[[package]]
-name = "xmas-cli"
-version = "0.4.4"
-dependencies = [
- "alacritty_terminal",
- "anyhow",
- "chrono",
- "crossterm",
- "ctrlc",
- "fastrand",
- "fontdue",
- "open",
- "png",
- "portable-pty",
- "regex-lite",
- "self-replace",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "unicode-width",
- "ureq",
- "url",
- "walkdir",
- "windows-sys 0.101.0",
- "winreg 0.56.0",
- "zip",
-]
 
 [[package]]
 name = "yoke"

@@ -9,13 +9,109 @@ use std::{
 };
 use support::{Session, size, wrapper};
 
+const EXIT_ID: &str = "11111111-2222-4333-8444-999999999999";
+
+#[test]
+#[ignore]
+fn resume_fixture() {
+    let args: Vec<_> = env::args().collect();
+    assert_eq!(&args[1..3], ["resume", EXIT_ID]);
+    std::process::exit(0);
+}
+
+#[test]
+fn old_child_id_launches_the_main_codex_session() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let folder = tmp.path().join("sessions");
+    fs::create_dir(&folder)?;
+    let child = "88888888-9999-4aaa-8bbb-cccccccccccc";
+    let header = serde_json::json!({
+        "type":"session_meta",
+        "payload":{"id":child,"cwd":tmp.path(),"session_id":EXIT_ID,"thread_source":"subagent"}
+    });
+    fs::write(folder.join(format!("rollout-date-{child}.jsonl")), header.to_string())?;
+    let mut cmd = wrapper()?;
+    cmd.env("REVL_HOME", tmp.path());
+    cmd.env("CODEX_HOME", tmp.path());
+    cmd.env("REVL_CODEX_BIN", env::current_exe()?);
+    cmd.args(["--codex", "--resume", child, "--", "--exact", "resume_fixture", "--ignored", "--nocapture"]);
+    let mut s = Session::new(cmd, 100, 20)?;
+    let start = Instant::now();
+    loop {
+        s.pump(40)?;
+        if let Some(status) = s.child.try_wait()? {
+            assert!(status.success(), "{}", s.text());
+            break;
+        }
+        ensure!(start.elapsed() < Duration::from_secs(15), "resume timeout");
+    }
+    s.pump(250)?;
+    assert!(s.text().contains(&format!("revl --codex --resume {EXIT_ID}")), "{}", s.text());
+    Ok(())
+}
+
+#[test]
+#[ignore]
+fn exit_fixture() {
+    let agent = env::var("FIXTURE_AGENT").unwrap();
+    if agent == "codex" {
+        for key in ["CODEX_THREAD_ID", "CODEX_SESSION_ID"] {
+            assert!(env::var_os(key).is_none());
+        }
+    }
+    print!("\x1b[?1049hStarting {agent}\x1b[?1049l\r\n");
+    if agent == "codex" {
+        print!("To continue this session, run \x1b[32mcodex resume ");
+    } else {
+        print!("Resume this session with:\r\n  \x1b[32mclaude --resume ");
+    }
+    io::stdout().flush().unwrap();
+    print!("{EXIT_ID}\x1b[0m\r\n");
+    io::stdout().flush().unwrap();
+    std::process::exit(0);
+}
+
+#[test]
+fn resume_uses_the_agent_footer_even_with_a_newer_unrelated_transcript() -> Result<()> {
+    for agent in ["codex", "claude"] {
+        let tmp = tempfile::tempdir()?;
+        let mut cmd = wrapper()?;
+        cmd.cwd(tmp.path());
+        for var in ["REVL_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR"] {
+            cmd.env(var, tmp.path());
+        }
+        let other = "88888888-9999-4aaa-8bbb-cccccccccccc";
+        let folder = tmp.path().join("sessions");
+        fs::create_dir(&folder)?;
+        let file = fs::File::create(folder.join(format!("rollout-date-{other}.jsonl")))?;
+        serde_json::to_writer(&file, &serde_json::json!({"type":"session_meta","payload":{"id":other,"cwd":tmp.path()}}))?;
+        file.set_modified(std::time::SystemTime::now() + Duration::from_secs(30))?;
+        cmd.env("FIXTURE_AGENT", agent);
+        cmd.env("CODEX_THREAD_ID", other);
+        cmd.env("CODEX_SESSION_ID", other);
+        cmd.env(format!("REVL_{}_BIN", agent.to_uppercase()), env::current_exe()?);
+        cmd.args([&format!("--{agent}"), "--revl-no-settings", "--", "--exact", "exit_fixture", "--ignored", "--nocapture"]);
+        let mut s = Session::new(cmd, 82, 20)?;
+        let start = Instant::now();
+        while s.child.try_wait()?.is_none() {
+            s.pump(40)?;
+            ensure!(start.elapsed() < Duration::from_secs(15), "timeout waiting for {agent}");
+        }
+        s.pump(250)?;
+        let screen = s.text();
+        assert!(screen.contains(&format!("revl --{agent} --resume {EXIT_ID}")), "{agent}: {screen}");
+        assert!(!screen.contains(other));
+    }
+    Ok(())
+}
+
 #[test]
 fn update_prints_status_and_exits_from_an_interactive_prompt() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let mut cmd = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_xmas"));
-    cmd.env("XMAS_HOME", tmp.path());
-    cmd.env("XMAS_CLAUDE_BIN", env::current_exe()?);
-    cmd.env("XMAS_CODEX_BIN", env::current_exe()?);
+    let mut cmd = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_revl"));
+    cmd.env("REVL_HOME", tmp.path());
+    cmd.env("REVL_CLAUDE_BIN", env::current_exe()?);
+    cmd.env("REVL_CODEX_BIN", env::current_exe()?);
     cmd.arg("--update");
     let mut s = Session::new(cmd, 120, 24)?;
     let start = Instant::now();
@@ -28,11 +124,11 @@ fn update_prints_status_and_exits_from_an_interactive_prompt() -> Result<()> {
     };
     s.pump(100)?;
     let screen = s.text();
-    assert!(screen.contains(concat!("Installed    xmas ", env!("CARGO_PKG_VERSION"))), "{screen}");
+    assert!(screen.contains(concat!("Installed    revl ", env!("CARGO_PKG_VERSION"))), "{screen}");
     // The check must also return to the shell when both feeds are offline.
     match status.exit_code() {
         0 => {
-            assert!(screen.contains("Latest       xmas "), "{screen}");
+            assert!(screen.contains("Latest       revl "), "{screen}");
             assert!(!screen.contains("https://") && !screen.contains("Downloading"), "{screen}");
         }
         1 => assert!(screen.contains("could not verify the latest release"), "{screen}"),
@@ -49,16 +145,16 @@ fn first_launch_selects_once_and_setup_can_change_defaults() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let path = tmp.path().join("config.json");
     let start = |setup: bool| -> Result<Session> {
-        let mut cmd = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_xmas"));
-        for agent in ["XMAS_CLAUDE_BIN", "XMAS_CODEX_BIN"] {
+        let mut cmd = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_revl"));
+        for agent in ["REVL_CLAUDE_BIN", "REVL_CODEX_BIN"] {
             cmd.env(agent, env::current_exe()?);
         }
-        cmd.env("XMAS_HOME", tmp.path());
-        cmd.env("XMAS_NO_UPDATE_CHECK", "1");
+        cmd.env("REVL_HOME", tmp.path());
+        cmd.env("REVL_NO_UPDATE_CHECK", "1");
         if setup {
             cmd.arg("--setup");
         } else {
-            cmd.args(["--xmas-no-settings", "--", "--exact", "fixture", "--ignored", "--nocapture"]);
+            cmd.args(["--revl-no-settings", "--", "--exact", "fixture", "--ignored", "--nocapture"]);
         }
         Session::new(cmd, 100, 30)
     };
@@ -102,10 +198,21 @@ fn history_fixture() {
 fn wheel_history() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut cmd = wrapper()?;
-    cmd.env("XMAS_CLAUDE_BIN", env::current_exe()?);
-    cmd.env("XMAS_HOME", tmp.path());
+    cmd.env("REVL_CLAUDE_BIN", env::current_exe()?);
+    cmd.env("REVL_HOME", tmp.path());
     cmd.env("CLAUDE_CONFIG_DIR", tmp.path());
-    cmd.args(["--claude", "--xmas-no-settings", "--band", "--", "--exact", "history_fixture", "--ignored", "--nocapture"]);
+    cmd.args([
+        "--claude",
+        "--revl-no-settings",
+        "--band",
+        "--holiday",
+        "christmas",
+        "--",
+        "--exact",
+        "history_fixture",
+        "--ignored",
+        "--nocapture",
+    ]);
     let mut s = Session::new(cmd, 30, 15)?;
     s.until(|t| t.contains("history-080") && t.contains("Merry Christmas"))?;
     assert!(s.screen.mode().contains(TermMode::MOUSE_REPORT_CLICK | TermMode::SGR_MOUSE));
@@ -136,13 +243,13 @@ fn wheel_is_not_arrow_keys() -> Result<()> {
     for (agent, alt, mouse) in [("claude", false, true), ("claude", true, true), ("codex", false, true), ("codex", true, false)] {
         let tmp = tempfile::tempdir()?;
         let mut cmd = wrapper()?;
-        cmd.env(if agent == "claude" { "XMAS_CLAUDE_BIN" } else { "XMAS_CODEX_BIN" }, env::current_exe()?);
-        cmd.env("XMAS_HOME", tmp.path());
+        cmd.env(if agent == "claude" { "REVL_CLAUDE_BIN" } else { "REVL_CODEX_BIN" }, env::current_exe()?);
+        cmd.env("REVL_HOME", tmp.path());
         cmd.env("CLAUDE_CONFIG_DIR", tmp.path());
         if alt {
             cmd.env("FIXTURE_ALT", "1");
         }
-        cmd.args([&format!("--{agent}"), "--xmas-no-settings", "--", "--exact", "no_mouse_fixture", "--ignored", "--nocapture"]);
+        cmd.args([&format!("--{agent}"), "--revl-no-settings", "--", "--exact", "no_mouse_fixture", "--ignored", "--nocapture"]);
         let mut s = Session::new(cmd, 60, 15)?;
         s.until(|t| t.contains("❯ prompt"))?;
         s.pump(300)?;
@@ -156,7 +263,7 @@ fn wheel_is_not_arrow_keys() -> Result<()> {
 #[test]
 #[ignore]
 fn fixture() {
-    assert_eq!(env::var("XMAS").unwrap(), "1");
+    assert_eq!(env::var("REVL").unwrap(), "1");
     crossterm::terminal::enable_raw_mode().unwrap();
     #[cfg(windows)]
     unsafe {
@@ -186,10 +293,10 @@ fn fixture() {
 fn launch(extra: &[&str]) -> Result<(Session, tempfile::TempDir)> {
     let tmp = tempfile::tempdir()?;
     let mut cmd = wrapper()?;
-    cmd.env("XMAS_CLAUDE_BIN", env::current_exe()?);
-    cmd.env("XMAS_HOME", tmp.path());
+    cmd.env("REVL_CLAUDE_BIN", env::current_exe()?);
+    cmd.env("REVL_HOME", tmp.path());
     cmd.env("CLAUDE_CONFIG_DIR", tmp.path());
-    cmd.args(["--claude", "--xmas-no-settings"]);
+    cmd.args(["--claude", "--revl-no-settings"]);
     cmd.args(extra);
     cmd.args(["--", "--exact", "fixture", "--ignored", "--nocapture"]);
     let mut s = Session::new(cmd, 100, 30)?;
@@ -198,7 +305,7 @@ fn launch(extra: &[&str]) -> Result<(Session, tempfile::TempDir)> {
 }
 #[test]
 fn interactive() -> Result<()> {
-    let (mut s, tmp) = launch(&["--max"])?;
+    let (mut s, tmp) = launch(&["--max", "--holiday", "christmas"])?;
     let text = s.text();
     assert!(text.contains("Hello 世界") && text.contains("size 100x29") && text.contains("Christmas") && text.contains('━'));
     assert!(s.screen.mode().contains(TermMode::ALT_SCREEN | TermMode::SGR_MOUSE | TermMode::BRACKETED_PASTE));
@@ -229,9 +336,25 @@ fn interactive() -> Result<()> {
 }
 #[test]
 fn plain() -> Result<()> {
-    let (mut s, _tmp) = launch(&["--xmas-plain"])?;
+    let (mut s, _tmp) = launch(&["--revl-plain"])?;
     assert!(!s.text().contains('━'));
     assert!(s.text().contains("size 100x30"));
+    s.writer.write_all(b"!")?;
+    Ok(())
+}
+
+#[test]
+fn live_calendar_edits_and_preset_changes_preserve_the_prompt() -> Result<()> {
+    let (mut s, tmp) = launch(&["--band", "--no-particles"])?;
+    let path = tmp.path().join("config.json");
+    fs::write(&path, r#"{"holiday":"eid"}"#)?;
+    s.until(|t| t.contains("Eid Mubarak") && t.contains("❯ prompt"))?;
+    fs::write(&path, r#"{"holiday":"unknown"}"#)?;
+    s.pump(450)?;
+    s.writer.write_all(b"\x1b\x10")?;
+    s.until(|t| t.contains("Eid Mubarak") && t.contains("calm"))?;
+    fs::write(&path, r#"{"holiday":"lantern","holidays":{"lantern":{"greeting":"春節快樂","motif":"lanterns"}}}"#)?;
+    s.until(|t| t.contains("春節快樂") && !t.contains("Eid Mubarak") && t.contains("❯ prompt"))?;
     s.writer.write_all(b"!")?;
     Ok(())
 }

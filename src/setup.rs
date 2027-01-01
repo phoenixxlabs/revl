@@ -33,7 +33,7 @@ fn ask(input: &mut impl BufRead, prompt: &str, yes: &[&str], no: &[&str]) -> Res
 fn select(file: &mut Value, installed: (bool, bool), reset: bool, permissions: bool, input: &mut impl BufRead) -> Result<bool> {
     let agent = match installed {
         (false, false) => {
-            eprintln!("xmas: install Claude Code or Codex, or set XMAS_CLAUDE_BIN or XMAS_CODEX_BIN.");
+            eprintln!("revl: install Claude Code or Codex, or set REVL_CLAUDE_BIN or REVL_CODEX_BIN.");
             return Ok(false);
         }
         (true, false) => "claude",
@@ -65,7 +65,7 @@ pub fn configure(file: &mut Value, c: &Config, reset: bool, permissions: bool) -
     }
     config::save(&config::path(), &format!("{file:#}\n"))?;
     if !reset {
-        println!("Change these settings with xmas --setup.");
+        println!("Change these settings with revl --setup.");
     }
     Ok(true)
 }

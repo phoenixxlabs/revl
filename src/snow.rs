@@ -1,4 +1,4 @@
-//! Advance three layers of snow and melt the drifts that collect on horizontal rules.
+//! Advance three layers of particles and melt optional drifts on horizontal rules.
 
 use crate::{config, effects::Scene, screen::*};
 use std::collections::HashMap;
@@ -46,7 +46,6 @@ impl Snow {
         self.flakes.resize_with(count, || Flake::new(w, h));
         self.gust *= (-dt / 1.4).exp();
         let breeze = c.wind * (0.5 + 0.25 * (t * 0.13).sin()) + self.gust * 2.4;
-        let glyphs = ["far", "mid", "near"].map(|k| c.glyphs[k].chars().next().unwrap());
         for f in &mut self.flakes {
             let prev = f.y.floor();
             let speed = f.speed * (1. + self.gust * 0.25);
@@ -65,7 +64,7 @@ impl Snow {
                 continue;
             }
             let x = f.x;
-            let y = f.y as usize;
+            let y = if c.rise { h - 1 - f.y as usize } else { f.y as usize };
             if y >= scene.floor || cursor == Some((x, y)) || !blank(&g[y][x]) {
                 continue;
             }
@@ -82,11 +81,11 @@ impl Snow {
             if !g[y][x.saturating_sub(c.clearance)..(x + 1 + c.clearance).min(w)].iter().all(blank) {
                 continue;
             }
-            let mut ch = glyphs[f.layer];
+            let mut ch = c.glyphs[f.layer];
             if f.layer == 0 && ch == '·' {
                 ch = ['˙', '·', '.'][(f.y.fract() * 3.) as usize]
             }
-            put(&mut g[y][x], ch, [0x6b8aab, 0xb9d4ef, 0xffffff][f.layer])
+            put(&mut g[y][x], ch, c.colors[f.layer])
         }
         self.drifts.retain(|&(x, y), (depth, melt)| {
             if !c.drift || y >= scene.floor || !scene.ledge(x, y) || !blank(&g[y - 1][x]) {
@@ -106,7 +105,7 @@ impl Snow {
             } else {
                 '▝'
             };
-            put(&mut g[y][x], ch, [0, 0x9fb8d1, 0xdcebf8, 0xffffff][*depth as usize]);
+            put(&mut g[y][x], ch, c.colors[*depth as usize - 1]);
             true
         });
     }

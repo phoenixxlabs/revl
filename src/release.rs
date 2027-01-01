@@ -1,8 +1,8 @@
 //! Validate the common PhoenixxLabs CDN and GitHub release format.
 use serde::Deserialize;
 
-pub const REPO: &str = "phoenixxlabs/xmas-cli";
-pub const CDN: &str = "https://cdn.phoenixxlabs.com/xmas-cli/latest.json";
+pub const REPO: &str = "phoenixxlabs/revl";
+pub const CDN: &str = "https://cdn.phoenixxlabs.com/revl/latest.json";
 
 #[derive(Deserialize)]
 pub struct Release {
@@ -55,7 +55,7 @@ impl Release {
 }
 
 fn archive_name(platform: &str, version: &str) -> String {
-    if platform == "xmas-setup.exe" { format!("xmas-cli-v{version}-windows-x64.zip") } else { platform.to_owned() }
+    if platform == "revl-setup.exe" { format!("revl-v{version}-windows-x64.zip") } else { platform.to_owned() }
 }
 
 impl Asset {
