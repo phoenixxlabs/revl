@@ -17,6 +17,11 @@
   <a href="#coming-from-xmas">Coming from xmas?</a>
 </p>
 
+<a id="terminal-previews"></a>
+<a id="claude-code"></a>
+
+<p align="center"><strong>Claude Code</strong></p>
+
 <p align="center">
   <img src="docs/images/new-year.png" width="32%" alt="Claude Code at New Year with Claude in a top hat and a rocket in flight">
   <img src="docs/images/holi.png" width="32%" alt="Claude Code at Holi with Claude splashed in colour and bowls of bright powder">
@@ -26,8 +31,22 @@
   <img src="docs/images/diwali.png" width="32%" alt="Claude Code at Diwali with Claude in a turban and a lit lamp">
 </p>
 
+<a id="codex"></a>
+
+<p align="center"><strong>Codex</strong></p>
+
+<p align="center">
+  <a href="docs/images/codex-new-year.png"><img src="docs/images/codex-new-year.png" width="49%" alt="Codex at New Year with a gold crown above the Codex logo"></a>
+  <a href="docs/images/codex-holi.png"><img src="docs/images/codex-holi.png" width="49%" alt="Codex at Holi with bowls of bright powder above the Codex logo"></a>
+  <a href="docs/images/codex-eid.png"><img src="docs/images/codex-eid.png" width="49%" alt="Codex at Eid with a crescent and lantern above the Codex logo"></a>
+  <a href="docs/images/codex-easter.png"><img src="docs/images/codex-easter.png" width="49%" alt="Codex at Easter with a white rabbit above the Codex logo"></a>
+  <a href="docs/images/codex-halloween.png"><img src="docs/images/codex-halloween.png" width="49%" alt="Codex at Halloween with a bat above the Codex logo"></a>
+  <a href="docs/images/codex-diwali.png"><img src="docs/images/codex-diwali.png" width="49%" alt="Codex at Diwali with a lit lamp above the Codex logo"></a>
+</p>
+
 Revl runs your usual `claude` or `codex` and decorates the terminal around it. Every built-in
 holiday has its own Claude costume, lights, drifting particles, visitor and phrases.
+Codex gets its logo in holiday colours with an ornament on top.
 New Year stars sparkle, Hanukkah candles flicker and a hedgehog turns up on Bonfire Night.
 
 ## Choose a celebration
@@ -98,9 +117,6 @@ to change either choice later.
 > `-b` and `-y` enable it for one session. Use `--safe` to keep the agent’s own
 > controls for one session, even if you saved YOLO as your default.
 
-<a id="terminal-previews"></a>
-<a id="claude-code"></a>
-
 ### Coming from xmas
 
 Revl is the new name for xmas. Update from your terminal to move across.
@@ -114,8 +130,6 @@ keep working, and `revl` is added beside it the next time you start a session.
 Versions before 0.4.1 need a fresh [install](#install).
 
 ## Christmas
-
-<a id="codex"></a>
 
 <p align="center">
   <a href="docs/images/codex.png"><img src="docs/images/codex.png" width="960" alt="Codex with snow and a Christmas countdown"></a>
