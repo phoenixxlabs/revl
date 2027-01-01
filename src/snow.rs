@@ -65,7 +65,7 @@ impl Snow {
             }
             let x = f.x;
             let y = if c.rise { h - 1 - f.y as usize } else { f.y as usize };
-            if y >= scene.floor || cursor == Some((x, y)) || !blank(&g[y][x]) {
+            if y >= scene.floor || cursor == Some((x, y)) || !blank(&g[y][x]) || scene.panel(x, y) {
                 continue;
             }
             if c.drift && moved && scene.ledge(x, y + 1) {

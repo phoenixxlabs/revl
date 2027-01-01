@@ -1,4 +1,4 @@
-//! Separate wrapper flags from arguments owned by Claude Code and Codex.
+//! Separate wrapper flags from arguments owned by the agent.
 
 use crate::config::{self, Config};
 use crate::holiday::Selection;
@@ -28,6 +28,13 @@ pub struct Options {
     effects: Vec<String>,
 }
 
+/// Every agent Revl can run, by command and by name.
+pub const AGENTS: [(&str, &str); 3] = [("claude", "Claude Code"), ("codex", "Codex"), ("grok", "Grok Build")];
+
+pub fn known(agent: &str) -> bool {
+    AGENTS.iter().any(|(id, _)| *id == agent)
+}
+
 /// Accept the flags from before the rename, and a prefix on any wrapper option.
 fn canonical(arg: &str) -> String {
     let Some(rest) = arg.strip_prefix("--revl-").or_else(|| arg.strip_prefix("--xmas-")) else { return arg.into() };
@@ -49,7 +56,7 @@ impl Options {
                     p.rest.extend(a);
                     break;
                 }
-                "--claude" | "--codex" => p.agent = Some(s[2..].into()),
+                "--claude" | "--codex" | "--grok" => p.agent = Some(s[2..].into()),
                 "--calm" | "--festive" | "--max" => p.preset = Some(s[2..].into()),
                 "--update" => p.action = "check-update".into(),
                 "--safe" => p.yolo = Some(false),
@@ -130,6 +137,7 @@ impl Options {
                 "--no-logo" => {
                     c.logo.enabled = false;
                     c.codex.logo = false;
+                    c.grok.logo = false;
                 }
                 "--band" => c.band.enabled = true,
                 _ => (),
@@ -141,14 +149,26 @@ impl Options {
     }
 
     pub fn interactive(&self, agent: &str) -> bool {
-        let claude = agent == "claude";
-        let commands = if claude {
-            "agents attach auth auto-mode doctor gateway import install logs mcp plugin plugins purge respawn rm setup-token stop kill ultrareview update upgrade"
-        } else {
-            "agents exec e review login logout mcp plugin app-server remote-control app completion update doctor sandbox debug apply a queue archive delete migrate-rollouts migrate-nfs-db unarchive cloud exec-server features help"
+        let commands = match agent {
+            "claude" => {
+                "agents attach auth auto-mode doctor gateway import install logs mcp plugin plugins purge respawn rm setup-token stop kill ultrareview update upgrade"
+            }
+            "grok" => {
+                "about agent agent-host ah automations bedrock clone cloud completions disk-usage doctor du env export generate-rule help inspect leader login logout mcp memory models persist plugin rule sessions setup team trace update usage v version whoami worker worktree wrap"
+            }
+            _ => {
+                "agents exec e review login logout mcp plugin app-server remote-control app completion update doctor sandbox debug apply a queue archive delete migrate-rollouts migrate-nfs-db unarchive cloud exec-server features help"
+            }
         };
-        !self.rest.iter().any(|s| matches!(s.as_str(), "--print" | "-v" | "-V" | "--version" | "-h" | "--help") || (claude && s == "-p"))
-            && !self.rest.first().is_some_and(|a| commands.split_whitespace().any(|s| s == a))
+        let headless = match agent {
+            "claude" => &["-p"][..],
+            "grok" => &["-p", "--single", "--prompt-file", "--prompt-json"],
+            _ => &[],
+        };
+        !self.rest.iter().any(|s| {
+            matches!(s.as_str(), "--print" | "-v" | "-V" | "--version" | "-h" | "--help")
+                || headless.contains(&s.split('=').next().unwrap())
+        }) && !self.rest.first().is_some_and(|a| commands.split_whitespace().any(|s| s == a))
     }
 
     pub fn args(&self, agent: &str, c: &Config, settings: Option<PathBuf>) -> Vec<String> {
@@ -161,6 +181,18 @@ impl Options {
             }
             if yolo && !has(&["--dangerously-skip-permissions", "--permission-mode"]) {
                 out.push("--dangerously-skip-permissions".into())
+            }
+            if self.last {
+                out.push("--continue".into())
+            } else if let Some(id) = &self.resume {
+                out.push("--resume".into());
+                if !id.is_empty() {
+                    out.push(id.clone())
+                }
+            }
+        } else if agent == "grok" {
+            if yolo && !has(&["--always-approve", "--yolo", "--permission-mode"]) {
+                out.push("--always-approve".into())
             }
             if self.last {
                 out.push("--continue".into())
@@ -226,7 +258,11 @@ fn executable(path: &Path) -> bool {
 }
 
 pub fn binary(agent: &str, c: &Config) -> Option<PathBuf> {
-    let configured = if agent == "claude" { &c.claude.bin } else { &c.codex.bin };
+    let configured = match agent {
+        "claude" => &c.claude.bin,
+        "grok" => &c.grok.bin,
+        _ => &c.codex.bin,
+    };
     for p in [config::var(&format!("{}_BIN", agent.to_uppercase())).map(PathBuf::from), configured.clone()].into_iter().flatten() {
         if p.is_file() {
             return Some(p);
@@ -241,6 +277,9 @@ pub fn binary(agent: &str, c: &Config) -> Option<PathBuf> {
             dirs.push(PathBuf::from(dir).join("Programs/OpenAI/Codex/bin"))
         }
     }
+    if agent == "grok" {
+        dirs.push(config::home(agent).join("bin"))
+    }
     let mut fallback = None;
     for dir in dirs {
         if !cfg!(windows) {
@@ -254,12 +293,12 @@ pub fn binary(agent: &str, c: &Config) -> Option<PathBuf> {
         if p.is_file() {
             return Some(p);
         }
-        let native = dir.join(if agent == "claude" {
-            "node_modules/@anthropic-ai/claude-code/bin/claude.exe"
-        } else {
-            "node_modules/@openai/codex/bin/codex.js"
-        });
-        if native.is_file() {
+        let native = match agent {
+            "claude" => Some("node_modules/@anthropic-ai/claude-code/bin/claude.exe"),
+            "codex" => Some("node_modules/@openai/codex/bin/codex.js"),
+            _ => None,
+        };
+        if let Some(native) = native.map(|path| dir.join(path)).filter(|path| path.is_file()) {
             if agent == "claude" {
                 return Some(native);
             }
@@ -300,6 +339,13 @@ mod tests {
             assert!(parse(s).interactive("codex"))
         }
         assert!(!parse("exec hi").interactive("codex"));
+        for s in ["-p hi", "--single=hi", "--prompt-file x", "update --check", "login", "--version"] {
+            assert!(!parse(s).interactive("grok"), "{s}")
+        }
+        for s in ["", "dashboard", "fix the tests", "--minimal", "-w"] {
+            assert!(parse(s).interactive("grok"), "{s}")
+        }
+        assert_eq!(parse("--grok").agent.as_deref(), Some("grok"));
         assert_eq!(parse("--update").action, "check-update");
         assert_eq!(parse("--revl-update").action, "update");
         assert_eq!(parse("--revl-update-agents").action, "update-agents");
@@ -323,6 +369,9 @@ mod tests {
             parse("--yolo --last --settings foo").args("claude", &c, Some("x".into())),
             ["--dangerously-skip-permissions", "--continue", "--settings", "foo"]
         );
+        assert_eq!(parse("--yolo --last").args("grok", &c, None), ["--always-approve", "--continue"]);
+        assert_eq!(parse("-b --permission-mode plan").args("grok", &c, None), ["--permission-mode", "plan"]);
+        assert_eq!(parse("--resume").args("grok", &c, None), ["--resume"]);
         assert!(parse("--last").args("codex", &c, None).ends_with(&["resume".into(), "--last".into()]));
         assert!(!parse("-b --sandbox read-only").args("codex", &c, None).iter().any(|s| s.starts_with("--dangerously")));
     }
@@ -331,7 +380,7 @@ mod tests {
     fn resume_id_tracks_the_actual_command_and_ignores_forks() {
         let id = "00000000-0000-4000-8000-000000000001";
         let c = parse("").config(&serde_json::json!({}), None).unwrap();
-        for agent in ["codex", "claude"] {
+        for (agent, _) in AGENTS {
             for args in [format!("--resume={id}"), format!("--resume {id}"), format!("-r {id}")] {
                 let launched = parse(&args).args(agent, &c, None);
                 assert_eq!(launched[requested_id(agent, &launched).unwrap()], id);
@@ -339,16 +388,23 @@ mod tests {
         }
         let last = parse("resume --last").args("codex", &c, None);
         assert!(last.ends_with(&["resume".into(), "--last".into()]));
-        for (agent, args) in
-            [("codex", format!("fork {id}")), ("claude", format!("--fork-session --resume {id}")), ("codex", "--resume project".to_owned())]
-        {
+        for (agent, args) in [
+            ("codex", format!("fork {id}")),
+            ("claude", format!("--fork-session --resume {id}")),
+            ("grok", format!("--fork-session --resume {id}")),
+            ("codex", "--resume project".to_owned()),
+        ] {
             assert_eq!(requested_id(agent, &parse(&args).args(agent, &c, None)), None);
         }
     }
 
     #[test]
     fn one_run_permissions() {
-        for (agent, bypass) in [("claude", "--dangerously-skip-permissions"), ("codex", "--dangerously-bypass-approvals-and-sandbox")] {
+        for (agent, bypass) in [
+            ("claude", "--dangerously-skip-permissions"),
+            ("codex", "--dangerously-bypass-approvals-and-sandbox"),
+            ("grok", "--always-approve"),
+        ] {
             for saved in [true, false] {
                 let c = parse("").config(&serde_json::json!({"yolo":saved}), None).unwrap();
                 let uses = |args: &str| parse(args).args(agent, &c, None).iter().any(|a| a == bypass);

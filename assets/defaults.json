@@ -49,6 +49,11 @@
     "bin": null,
     "logo": true
   },
+  "grok": {
+    "bin": null,
+    "logo": true,
+    "theme": true
+  },
   "claude": {
     "bin": null,
     "injectSettings": true,

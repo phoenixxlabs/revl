@@ -58,6 +58,9 @@ is disabled in windows smaller than 30 columns or eight rows.
 keeps Claude's own colour and glyphs. Clothes recolour pixels Claude already fills, so the
 outline never changes, and hats stay within nine columns on the row above. If the only
 headroom is the greeting band, the hat can use the wire outside the label. The Codex mark checks text spans before placing an emblem.
+`grok.rs` has its own scan. The host asks Grok for its `terminal` theme through the environment, which leaves
+the background clear and uses only the 16 basic colours. The scan maps those to the holiday palette, finds
+the rounded prompt box and keeps particles out of cards, menus and questions. Exact colours are never touched.
 The selected design also drives static phrase lists in `holiday/voice.rs` and the light
 string in `holiday/lights.rs`. Tests reject any phrase, particle set, visitor or light string
 shared between built-in holidays. Christmas and Christmas Eve share Santa and the sleigh.
@@ -97,6 +100,7 @@ That ID takes priority over an explicit resume argument. Otherwise a unique main
 session modified since launch is required. Codex child rollouts can identify their
 session directly or through at most eight parent links. Independent forks remain
 selectable. These lookups never rewrite transcripts.
+Grok keeps its sessions in a database, so `revl --grok sessions` runs its own list command.
 
 `update.rs` caches versions separately from user settings. It checks versions in the
 background and offers agent updates before the console enters raw mode.

@@ -48,7 +48,7 @@ pub fn dress(g: &mut Grid, x: usize, y: usize, holiday: &Holiday) -> bool {
         }
     }
     if y >= 2 && g[y - 2][x..x + 9].iter().all(blank) {
-        hat(&mut g[y - 2][x..x + 9], holiday);
+        hat(&mut g[y - 2][x..x + 9], holiday, 0);
         return true;
     }
     false
@@ -146,10 +146,13 @@ fn clothe(cell: &mut Cell, pixels: [u8; 4], h: &Holiday) {
     }
 }
 
-/// The hat alone. Codex wears it above its own mark.
-pub fn hat(row: &mut [Cell], h: &Holiday) {
+/// The hat alone, for the marks of other agents. A shift of one moves it right by half a cell.
+pub fn hat(row: &mut [Cell], h: &Holiday, shift: usize) {
     let [upper, lower, ..] = costume(h);
-    for (cell, pixels) in row.iter_mut().zip(quarters(upper, lower)) {
+    let pixel = |s: &str, x: usize| x.checked_sub(shift).and_then(|x| s.as_bytes().get(x)).copied().unwrap_or(b'.');
+    for (n, cell) in row.iter_mut().enumerate() {
+        let x = n * 2;
+        let pixels = [pixel(upper, x), pixel(upper, x + 1), pixel(lower, x), pixel(lower, x + 1)];
         let Some(&first) = pixels.iter().find(|&&key| key != b'.') else { continue };
         put(cell, BLOCKS[mask(pixels, |key| key == first)], ink(first, h));
         if let Some(&second) = pixels.iter().find(|&&key| key != first && key != b'.') {

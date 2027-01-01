@@ -38,7 +38,7 @@ fn defaults(words: &[String]) -> Result<i32> {
     let mut args = words.iter();
     while let Some(s) = args.next() {
         match s.as_str() {
-            "claude" | "codex" => v["agent"] = json!(s),
+            agent if cli::known(agent) => v["agent"] = json!(agent),
             "safe" | "yolo" => v["yolo"] = json!(s == "yolo"),
             "holiday" => {
                 let Some(id) = args.next() else {
@@ -48,7 +48,7 @@ fn defaults(words: &[String]) -> Result<i32> {
                 v["holiday"] = json!(id);
             }
             _ => {
-                eprintln!("revl: unknown default '{s}', use claude, codex, safe, yolo or holiday NAME");
+                eprintln!("revl: unknown default '{s}', use claude, codex, grok, safe, yolo or holiday NAME");
                 return Ok(2);
             }
         }
@@ -58,7 +58,7 @@ fn defaults(words: &[String]) -> Result<i32> {
         config::save(&config::path(), &format!("{v:#}\n"))?
     }
     println!(
-        "agent         {}\npermissions   {}\nholiday       {} ({})\nchange with revl --revl-default [claude|codex] [safe|yolo] [holiday NAME]",
+        "agent         {}\npermissions   {}\nholiday       {} ({})\nchange with revl --revl-default [claude|codex|grok] [safe|yolo] [holiday NAME]",
         style::ice(if setup::saved_agent(&v).is_some() { &c.agent } else { "auto (choose on first launch)" }),
         style::ice(if c.yolo { "skipped (yolo)" } else { "asked (safe)" }),
         v["holiday"].as_str().unwrap_or("auto"),
@@ -77,7 +77,7 @@ fn doctor(c: &Config) -> i32 {
     check("defaults", true, format!("{}, permissions {}", c.agent, if c.yolo { "skipped" } else { "asked" }));
     let pty = portable_pty::native_pty_system().openpty(screen::Size::new((80, 24), false).pty());
     check("PTY", pty.is_ok(), pty.err().map(|e| e.to_string()).unwrap_or_default());
-    for agent in ["claude", "codex"] {
+    for (agent, _) in cli::AGENTS {
         if let Some(bin) = cli::binary(agent, c) {
             let output = cli::command(&bin).arg("--version").output();
             check(
@@ -89,7 +89,7 @@ fn doctor(c: &Config) -> i32 {
                     output.map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned()).unwrap_or_else(|e| e.to_string())
                 ),
             )
-        } else {
+        } else if agent != "grok" || c.agent == agent {
             check(agent, false, format!("not found, set REVL_{}_BIN", agent.to_uppercase()))
         }
     }
@@ -158,18 +158,20 @@ fn run() -> Result<i32> {
         _ => (),
     }
     if p.rest.first().is_some_and(|a| a == "sessions") {
-        sessions::show(p.agent.as_deref(), &p.rest);
-        return Ok(0);
+        return sessions::show(p.agent.as_deref(), &p.rest, &c);
     }
     let setup = p.action == "setup";
     if setup && !tty() {
-        anyhow::bail!("setup needs an interactive terminal. Use revl --revl-default claude|codex safe|yolo in scripts.");
+        anyhow::bail!("setup needs an interactive terminal. Use revl --revl-default claude|codex|grok safe|yolo in scripts.");
     }
     if setup || p.agent.is_none() {
         let missing = cli::binary(&c.agent, &c).is_none();
         let unconfigured = setup::saved_agent(&file).is_none();
-        if missing && unconfigured && cli::binary("codex", &c).is_some() {
-            c.agent = "codex".into();
+        if missing
+            && unconfigured
+            && let Some((agent, _)) = cli::AGENTS.into_iter().find(|(agent, _)| cli::binary(agent, &c).is_some())
+        {
+            c.agent = agent.into();
         }
         let needs_setup = unconfigured || missing || (!file["yolo"].is_boolean() && p.yolo.is_none());
         if setup || (needs_setup && tty() && p.interactive(&c.agent)) {

@@ -13,6 +13,8 @@ use regex::Regex;
 use std::sync::LazyLock;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
+#[path = "grok.rs"]
+pub mod grok;
 #[path = "mascot.rs"]
 mod mascot;
 
@@ -31,6 +33,8 @@ pub fn mix(a: u32, b: u32, v: f64) -> u32 {
 pub struct Scene {
     pub rules: Vec<(usize, usize, usize)>,
     pub floor: usize,
+    /// Panels that stay free of particles: top, bottom, left and right, all inclusive.
+    panels: Vec<(usize, usize, usize, usize)>,
     working: bool,
     band_accessory: Option<usize>,
 }
@@ -38,6 +42,10 @@ pub struct Scene {
 impl Scene {
     pub fn ledge(&self, x: usize, y: usize) -> bool {
         self.rules.iter().any(|&(r, a, b)| r == y && x >= a && x < b)
+    }
+
+    pub fn panel(&self, x: usize, y: usize) -> bool {
+        self.panels.iter().any(|&(top, bottom, left, right)| (top..=bottom).contains(&y) && (left..=right).contains(&x))
     }
 
     fn scan(&mut self, g: &mut Grid, c: &Config, text: &mut String, claude: bool) {
@@ -181,7 +189,7 @@ fn band(row: &mut [Cell], t: f64, band: &Band, holiday: &Holiday, lights: bool, 
         && (x + 9 <= start || x >= start + text.width())
     {
         row[x..x + 9].fill(Cell::default());
-        mascot::hat(&mut row[x..x + 9], holiday);
+        mascot::hat(&mut row[x..x + 9], holiday, 0);
     }
 }
 
@@ -338,7 +346,7 @@ impl Mark {
         if top >= 6 && clear(5, 9) {
             crate::sprites::badge(g, center, top - 5, holiday);
         } else if clear(1, 4) {
-            mascot::hat(&mut g[top - 1][center - 4..center + 5], holiday);
+            mascot::hat(&mut g[top - 1][center - 4..center + 5], holiday, 0);
         }
     }
 
@@ -415,6 +423,8 @@ pub struct Effects {
     line: String,
     mark: Mark,
     codex: bool,
+    grok: bool,
+    turn: usize,
     snow: Snow,
     sprites: Sprites,
     last: f64,
@@ -429,6 +439,8 @@ impl Effects {
             line: String::new(),
             mark: Mark::default(),
             codex: agent == "codex",
+            grok: agent == "grok",
+            turn: fastrand::usize(..64),
             snow: Snow::default(),
             sprites: Sprites::new(c, p),
             last: 0.,
@@ -472,6 +484,9 @@ impl Effects {
     }
 
     pub fn scan(&mut self, g: &mut Grid, c: &Config) {
+        if self.grok {
+            return grok::scan(&mut self.scene, g, c, &mut self.line, &mut self.turn);
+        }
         self.scene.scan(g, c, &mut self.line, !self.codex);
         if self.codex && c.codex.logo {
             self.mark.capture(g)

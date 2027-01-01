@@ -117,6 +117,12 @@ fn package(name: &str, binary: &str, exe: &Path) -> Result<()> {
         "docs/images/codex-easter.png",
         "docs/images/codex-halloween.png",
         "docs/images/codex-diwali.png",
+        "docs/images/grok-new-year.png",
+        "docs/images/grok-holi.png",
+        "docs/images/grok-eid.png",
+        "docs/images/grok-easter.png",
+        "docs/images/grok-halloween.png",
+        "docs/images/grok-diwali.png",
     ] {
         add(&mut zip, file, Path::new(file))?;
     }

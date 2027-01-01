@@ -23,7 +23,12 @@ pub fn snow(s: &str) -> String {
     paint(s, "1;38;2;238;245;252")
 }
 pub fn agent(s: &str) -> String {
-    paint(s, if s == "claude" { "1;38;2;232;90;104" } else { "38;2;126;200;150" })
+    let sgr = match s {
+        "claude" => "1;38;2;232;90;104",
+        "grok" => "38;2;190;170;245",
+        _ => "38;2;126;200;150",
+    };
+    paint(s, sgr)
 }
 
 pub fn brand() -> String {

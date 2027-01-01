@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0
+
+- Run Grok Build with `revl --grok`, or make it the default with `revl --revl-default grok`.
+- Restyle Grok for each holiday. It loses its grey background, and its panels, prompt box, menus, code and logo
+  take the holiday's colours. Your Grok settings aren't changed. Set `"grok": { "theme": false }` to keep its own theme.
+- Put lights on Grok's prompt box, a holiday hat on its logo and holiday phrases in its status lines and tips.
+- Offer every installed agent in `--setup`.
+
 ## 0.5.0
 
 - xmas is now **Revl**. Run `revl`. Settings in `~/.xmas` are copied to `~/.revl` on first use, and the

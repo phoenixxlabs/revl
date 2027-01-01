@@ -2,7 +2,14 @@ use serde_json::{Value, json};
 use std::{fs, path::Path, process::Command};
 fn cmd(dir: &Path) -> Command {
     let mut c = Command::new(env!("CARGO_BIN_EXE_revl"));
-    c.current_dir(dir).env("REVL_HOME", dir).env("CLAUDE_CONFIG_DIR", dir).env("CODEX_HOME", dir).env("REVL_NO_UPDATE_CHECK", "1");
+    // An empty PATH keeps agents installed on this machine out of the tests.
+    c.current_dir(dir)
+        .env("PATH", "")
+        .env("REVL_HOME", dir)
+        .env("CLAUDE_CONFIG_DIR", dir)
+        .env("CODEX_HOME", dir)
+        .env("GROK_HOME", dir)
+        .env("REVL_NO_UPDATE_CHECK", "1");
     c
 }
 #[test]

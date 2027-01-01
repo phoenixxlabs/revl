@@ -4,7 +4,7 @@
 
 <h1 align="center">Revl</h1>
 
-<p align="center">Animated holidays for Claude Code and Codex, all year round.</p>
+<p align="center">Animated holidays for Claude Code, Codex and Grok, all year round.</p>
 
 <p align="center">
   <strong><a href="https://github.com/phoenixxlabs/revl/releases/latest/download/revl-setup.exe">Download Revl Setup for Windows x64</a></strong>
@@ -44,9 +44,23 @@
   <a href="docs/images/codex-diwali.png"><img src="docs/images/codex-diwali.png" width="49%" alt="Codex at Diwali with a lit lamp above the Codex logo"></a>
 </p>
 
-Revl runs your usual `claude` or `codex` and decorates the terminal around it. Every built-in
+<a id="grok"></a>
+
+<p align="center"><strong>Grok</strong></p>
+
+<p align="center">
+  <a href="docs/images/grok-new-year.png"><img src="docs/images/grok-new-year.png" width="49%" alt="Grok at New Year with a party hat on the Grok logo"></a>
+  <a href="docs/images/grok-holi.png"><img src="docs/images/grok-holi.png" width="49%" alt="Grok at Holi with the Grok logo splashed in colour"></a>
+  <a href="docs/images/grok-eid.png"><img src="docs/images/grok-eid.png" width="49%" alt="Grok at Eid with crescent lights on the prompt box"></a>
+  <a href="docs/images/grok-easter.png"><img src="docs/images/grok-easter.png" width="49%" alt="Grok at Easter with bunny ears on the Grok logo"></a>
+  <a href="docs/images/grok-halloween.png"><img src="docs/images/grok-halloween.png" width="49%" alt="Grok at Halloween with a witch hat on the Grok logo"></a>
+  <a href="docs/images/grok-diwali.png"><img src="docs/images/grok-diwali.png" width="49%" alt="Grok at Diwali with the Grok logo in a turban"></a>
+</p>
+
+Revl runs your usual `claude`, `codex` or `grok` and decorates the terminal around it. Every built-in
 holiday has its own Claude costume, lights, drifting particles, visitor and phrases.
-Codex gets its logo in holiday colours with an ornament on top.
+Codex gets its logo in holiday colours with an ornament on top. Grok loses its grey background
+and takes the holiday’s colours throughout, with a hat on its logo.
 New Year stars sparkle, Hanukkah candles flicker and a hedgehog turns up on Bonfire Night.
 
 ## Choose a celebration
@@ -107,7 +121,7 @@ See the [user guide](docs/GUIDE.md#installation) for checksums and source builds
 
 ### First launch
 
-On first launch, Revl detects Claude Code and Codex. If both are installed, choose
+On first launch, Revl detects Claude Code, Codex and Grok Build. If you have more than one, choose
 your default. If only one is installed, Revl selects it automatically. Press Enter
 at the YOLO question to keep your agent’s normal controls. Run `revl --setup`
 to change either choice later.
@@ -146,13 +160,13 @@ Press **Ctrl+Alt+R** during a session to call it again.
 
 ## Make it yours
 
-Your agent keeps its usual sign-in, projects and sessions. Run `claude` or `codex`
-directly whenever you want the original display.
+Your agent keeps its usual sign-in, projects and sessions. Run `claude`, `codex` or
+`grok` directly whenever you want the original display.
 
 | Command | What it does |
 | --- | --- |
-| `revl --claude` or `revl --codex` | Pick an agent for this session |
-| `revl --claude -b` or `revl --codex -y` | Run either agent in YOLO mode once |
+| `revl --claude`, `revl --codex` or `revl --grok` | Pick an agent for this session |
+| `revl --claude -b` or `revl --codex -y` | Run any agent in YOLO mode once |
 | `revl --revl-default` | Show saved choices |
 | `revl --revl-default codex safe` | Make Codex the default and keep approval prompts |
 | `revl --resume` | Pick a saved session |
@@ -162,7 +176,7 @@ directly whenever you want the original display.
 | `revl --sleigh --santa` | Call the sleigh and Santa |
 | `revl --update` | Check the installed version against the latest stable release |
 | `revl --revl-update` | Install the latest stable Revl in place from the terminal |
-| `revl --revl-update-agents` | Check Claude and Codex separately and prompt before installing |
+| `revl --revl-update-agents` | Check each agent separately and prompt before installing |
 | `revl --revl-help` | Show all wrapper options |
 
 Press **Ctrl+Alt+P** to cycle through the three intensity levels. Toggle particles with **Ctrl+Alt+S**

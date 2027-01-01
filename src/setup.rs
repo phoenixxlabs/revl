@@ -10,16 +10,20 @@ use serde_json::{Value, json};
 use std::io::{self, BufRead, Write};
 
 pub fn saved_agent(file: &Value) -> Option<&str> {
-    file["agent"].as_str().filter(|name| matches!(*name, "claude" | "codex"))
+    file["agent"].as_str().filter(|name| cli::known(name))
+}
+
+fn answer(input: &mut impl BufRead, prompt: &str) -> Result<String> {
+    print!("{prompt} ");
+    io::stdout().flush()?;
+    let mut line = String::new();
+    ensure!(input.read_line(&mut line)? > 0, "setup cancelled, no changes saved");
+    Ok(line.trim().to_ascii_lowercase())
 }
 
 fn ask(input: &mut impl BufRead, prompt: &str, yes: &[&str], no: &[&str]) -> Result<bool> {
     loop {
-        print!("{prompt} ");
-        io::stdout().flush()?;
-        let mut line = String::new();
-        ensure!(input.read_line(&mut line)? > 0, "setup cancelled, no changes saved");
-        let answer = line.trim().to_ascii_lowercase();
+        let answer = answer(input, prompt)?;
         if yes.contains(&answer.as_str()) {
             return Ok(true);
         }
@@ -30,27 +34,37 @@ fn ask(input: &mut impl BufRead, prompt: &str, yes: &[&str], no: &[&str]) -> Res
     }
 }
 
-fn select(file: &mut Value, installed: (bool, bool), reset: bool, permissions: bool, input: &mut impl BufRead) -> Result<bool> {
+fn choose<'a>(installed: &[(&'a str, &str)], input: &mut impl BufRead) -> Result<&'a str> {
+    println!("{}  Choose your default agent", style::brand());
+    for (n, (_, name)) in installed.iter().enumerate() {
+        println!("  {}  {name}", n + 1);
+    }
+    let numbers: Vec<_> = (1..=installed.len()).map(|n| n.to_string()).collect();
+    loop {
+        let answer = answer(input, &format!("Default agent [{}]", numbers.join("/")))?;
+        if let Some((_, (id, _))) = numbers.iter().zip(installed).find(|(n, (id, _))| **n == answer || *id == answer) {
+            return Ok(id);
+        }
+        println!("Choose one of the listed options.");
+    }
+}
+
+fn select(file: &mut Value, installed: &[(&str, &str)], reset: bool, permissions: bool, input: &mut impl BufRead) -> Result<bool> {
     let agent = match installed {
-        (false, false) => {
-            eprintln!("revl: install Claude Code or Codex, or set REVL_CLAUDE_BIN or REVL_CODEX_BIN.");
+        [] => {
+            eprintln!("revl: install Claude Code, Codex or Grok Build, or set REVL_CLAUDE_BIN, REVL_CODEX_BIN or REVL_GROK_BIN.");
             return Ok(false);
         }
-        (true, false) => "claude",
-        (false, true) => "codex",
-        (true, true) => {
-            if !reset && let Some(saved) = saved_agent(file) {
-                saved
-            } else {
-                println!("{}  Choose your default agent\n  1  Claude Code\n  2  Codex", style::brand());
-                if ask(input, "Default agent [1/2]", &["1", "claude"], &["2", "codex"])? { "claude" } else { "codex" }
-            }
-        }
+        [(only, _)] => only,
+        _ => match saved_agent(file) {
+            Some(saved) if !reset && installed.iter().any(|(id, _)| *id == saved) => saved,
+            _ => choose(installed, input)?,
+        },
     };
     println!("{}  Default agent  {}", style::brand(), style::agent(agent));
     let agent = json!(agent);
     if reset || (permissions && !file["yolo"].is_boolean()) {
-        println!("YOLO skips permission prompts for both agents and bypasses the Codex sandbox.");
+        println!("YOLO skips permission prompts for every agent and bypasses the Codex sandbox.");
         let yolo = ask(input, "Enable YOLO by default? [y/N]", &["y", "yes", "yolo"], &["", "n", "no", "safe"])?;
         file["yolo"] = json!(yolo);
     }
@@ -59,8 +73,8 @@ fn select(file: &mut Value, installed: (bool, bool), reset: bool, permissions: b
 }
 
 pub fn configure(file: &mut Value, c: &Config, reset: bool, permissions: bool) -> Result<bool> {
-    let installed = (cli::binary("claude", c).is_some(), cli::binary("codex", c).is_some());
-    if !select(file, installed, reset, permissions, &mut io::stdin().lock())? {
+    let installed: Vec<_> = cli::AGENTS.into_iter().filter(|(agent, _)| cli::binary(agent, c).is_some()).collect();
+    if !select(file, &installed, reset, permissions, &mut io::stdin().lock())? {
         return Ok(false);
     }
     config::save(&config::path(), &format!("{file:#}\n"))?;
@@ -76,28 +90,32 @@ mod tests {
 
     #[test]
     fn detection_and_choices() {
-        for (available, agent) in [((true, false), "claude"), ((false, true), "codex")] {
+        for only in cli::AGENTS {
+            let agent = only.0;
             let mut file = json!({"extra":42});
-            assert!(select(&mut file, available, false, true, &mut &b"\n"[..]).unwrap());
+            assert!(select(&mut file, &[only], false, true, &mut &b"\n"[..]).unwrap());
             assert_eq!(file, json!({"agent":agent,"yolo":false,"extra":42}));
         }
         let mut file = json!({});
-        assert!(!select(&mut file, (false, false), false, true, &mut &b""[..]).unwrap());
-        assert!(select(&mut file, (true, true), false, true, &mut &b"bad\n2\nmaybe\ny\n"[..]).unwrap());
+        assert!(!select(&mut file, &[], false, true, &mut &b""[..]).unwrap());
+        assert!(select(&mut file, &cli::AGENTS, false, true, &mut &b"bad\n2\nmaybe\ny\n"[..]).unwrap());
         assert_eq!(file, json!({"agent":"codex","yolo":true}));
-        assert!(select(&mut file, (true, true), true, true, &mut &b"1\nno\n"[..]).unwrap());
+        assert!(select(&mut file, &cli::AGENTS, true, true, &mut &b"1\nno\n"[..]).unwrap());
         assert_eq!(file, json!({"agent":"claude","yolo":false}));
+        // Only installed agents are numbered, and a saved one that is gone is asked about again.
+        assert!(select(&mut file, &cli::AGENTS[1..], false, false, &mut &b"3\n2\n"[..]).unwrap());
+        assert_eq!(file, json!({"agent":"grok","yolo":false}));
     }
 
     #[test]
     fn preserve_preferences_and_cancel_cleanly() {
         let mut file = json!({"agent":"codex","extra":42});
         let original = file.clone();
-        assert!(select(&mut file, (true, true), false, false, &mut &b""[..]).unwrap());
+        assert!(select(&mut file, &cli::AGENTS, false, false, &mut &b""[..]).unwrap());
         assert_eq!(file, original);
-        assert!(select(&mut file, (true, true), true, true, &mut &b"1\n"[..]).is_err());
+        assert!(select(&mut file, &cli::AGENTS, true, true, &mut &b"1\n"[..]).is_err());
         assert_eq!(file, original);
-        assert!(select(&mut file, (true, true), false, true, &mut &b"y\n"[..]).unwrap());
+        assert!(select(&mut file, &cli::AGENTS, false, true, &mut &b"y\n"[..]).unwrap());
         assert_eq!(file, json!({"agent":"codex","yolo":true,"extra":42}));
     }
 }

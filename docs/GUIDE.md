@@ -29,7 +29,7 @@ with stable Rust, a C toolchain and CMake, run `cargo install --locked --path .`
 | `revl`                  | Detect installed agents on first use, then use saved choices |
 | `revl --setup`          | Choose the default agent and permission mode again |
 | `revl -b` or `revl -y` | Enable YOLO for one interactive session |
-| `revl --codex`          | Codex instead (`--claude` switches back)               |
+| `revl --codex` or `revl --grok` | Codex or Grok Build instead (`--claude` switches back) |
 | `revl --resume [id]`    | Resume a session, with a picker when no id is given    |
 | `revl --continue`       | Continue the most recent session (`--last` also works) |
 | `revl sessions [--all]` | List sessions in this folder or use `--all` for every folder       |
@@ -44,21 +44,22 @@ with stable Rust, a C toolchain and CMake, run `cargo install --locked --path .`
 | `revl --santa`          | Have the little Santa visit right away                 |
 | `revl --calm`           | A quieter look (`--festive` sits in between)           |
 
-"Skipping permission prompts" means `claude --dangerously-skip-permissions` and
-`codex --dangerously-bypass-approvals-and-sandbox`. Use `--safe`, or set
+"Skipping permission prompts" means `claude --dangerously-skip-permissions`,
+`codex --dangerously-bypass-approvals-and-sandbox` and `grok --always-approve`. Use `--safe`, or set
 `"yolo": false` in the config, if you want the prompts back.
 
-On the first interactive `revl` launch, choose **1** for Claude Code or **2** for
-Codex. With only one installed, that choice is automatic. Press Enter to keep
+On the first interactive `revl` launch, choose one of the agents you have installed.
+With only one installed, that choice is automatic. Press Enter to keep
 the agent’s normal controls or answer **y** to enable YOLO by default.
 An explicit agent skips setup. For example, `revl --claude -b` and `revl --claude -y`
-are equivalent, as are `revl --codex -b` and `revl --codex -y`. None of these
+are equivalent. The same flags work with `--codex` and `--grok`. None of these
 commands changes your saved preferences. Pipes and utility commands never ask questions.
 
 Use these commands to change the defaults.
 
 ```
 revl --revl-default codex      # run Codex by default
+revl --revl-default grok       # run Grok Build by default
 revl --revl-default claude     # run Claude Code by default
 revl --revl-default safe       # keep permission prompts
 revl --revl-default yolo       # skip them
@@ -68,11 +69,11 @@ revl --revl-default holiday auto   # return to the calendar
 revl --revl-default               # show the current defaults
 ```
 
-This updates the selected fields in the config file. The flags above (`--claude`, `--codex`, `--safe`,
+This updates the selected fields in the config file. The flags above (`--claude`, `--codex`, `--grok`, `--safe`,
 `--yolo`) still override it for a single run.
 
 Anything Revl doesn't recognise is passed to the agent, so `revl --model opus "fix the tests"` works.
-Claude print mode (`-p`), pipes and the agent's own subcommands (`mcp`, `exec`, `update`, ...) run the agent
+Print mode in Claude and Grok (`-p`), pipes and the agent's own subcommands (`mcp`, `exec`, `update`, ...) run the agent
 directly with no wrapper.
 
 ### Resume the right conversation
@@ -81,6 +82,7 @@ On exit, Revl looks for the agent’s final resume command, then an explicit ID 
 opened. Without either, it offers a shortcut only if one top-level transcript in
 this folder changed during the session. When the match is ambiguous, use
 `revl --codex sessions` or `revl --claude sessions` to choose by title.
+Grok keeps its own session list, which `revl --grok sessions` shows.
 
 If an older Revl gave you a Codex subagent ID, try `revl --codex --resume <id>`
 again. When the local transcript identifies the main session, Revl opens it and
@@ -199,6 +201,11 @@ its head, like a New Year crown, Easter ears or an Earth Day sprout. The Codex
 logo takes a larger decoration when there's space. Claude's spinner, completion
 words and conversation colours follow the theme.
 
+Grok starts in its own `terminal` theme, for that session only. Revl turns its 16 basic colours
+into the holiday's palette, hangs lights on the prompt box and puts a hat on the logo. Added and
+removed lines stay green and red. If you set `GROK_THEME` yourself, Revl leaves it alone. Grok's
+other themes paint over the whole window, so particles and visitors have no room in them.
+
 Every built-in holiday has its own light string. New Year stars sparkle, Hanukkah and
 Kwanzaa candles flicker, Valentine hearts beat together and Christmas keeps its
 twinkling bulbs. The lights speed up while the agent works. `lights.spacing` sets the
@@ -259,7 +266,8 @@ Edit `~/.revl/config.json` to change the display while Revl is running. Unknown 
   "snow": { "enabled": true, "density": 0.011, "wind": 1 },
   "lights": { "enabled": true, "spacing": 7 },
   "claude": { "bin": null, "settings": {} },
-  "codex": { "bin": null, "logo": true }
+  "codex": { "bin": null, "logo": true },
+  "grok": { "bin": null, "logo": true, "theme": true }
 }
 ```
 
@@ -267,7 +275,8 @@ The `snow` section controls all particle styles. `--no-particles` and `--no-snow
 Use `snow.glyphs.far`, `mid` and `near` to override individual glyphs across themes.
 
 `claude.settings` is merged over the holiday settings Revl hands to Claude, for example
-`{ "editorMode": "vim" }`. `REVL_CLAUDE_BIN` and `REVL_CODEX_BIN` override which binary is run.
+`{ "editorMode": "vim" }`. `REVL_CLAUDE_BIN`, `REVL_CODEX_BIN` and `REVL_GROK_BIN` override which binary is run.
+Set `grok.theme` to `false` to keep Grok's own theme from the next launch.
 `revl --revl-config` prints the file path.
 
 Claude Code joins spinner lists from all of its settings files. If you have `spinnerVerbs` or
@@ -285,10 +294,10 @@ The next session started with it adds `revl` to the same folder, and later updat
 ## Diagnostics
 
 - `revl --revl-help` prints wrapper options. `revl --claude --help` prints the agent’s help.
-- `revl --revl-doctor` checks the PTY, both executables, configuration and holiday settings. It reports a missing agent even if you only use the other one.
+- `revl --revl-doctor` checks the PTY, agents, configuration and holiday settings. It reports Claude or Codex as missing even if you only use the other one. Grok is listed when it is installed or your default.
 - `--revl-log` writes diagnostics to the Revl home directory. Use `--revl-log=path` or `REVL_LOG` to choose another file.
-- `--revl-plain` mirrors the child without the animated overlay. `--revl-no-settings` skips Claude settings injection.
-- `REVL_HOME`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME` select the respective configuration directories.
+- `--revl-plain` mirrors the child without the animated overlay. `--revl-no-settings` skips the Claude settings and Grok theme.
+- `REVL_HOME`, `CLAUDE_CONFIG_DIR`, `CODEX_HOME` and `GROK_HOME` select the respective configuration directories.
 
 ## Updates
 
@@ -304,8 +313,8 @@ the copy you launched. Its directory must be writable. Existing sessions keep ru
 Your settings stay in place. Releases before 0.4.1 need a one-time upgrade via
 [Releases](https://github.com/phoenixxlabs/revl/releases/latest) or Cargo.
 
-Use `revl --revl-update-agents` to check Claude and Codex separately. Agent updates
-require confirmation. A decline lasts until the next version. Automatic Codex installation is only available for recognised npm installations.
+Use `revl --revl-update-agents` to check each installed agent separately. Agent updates
+require confirmation. A decline lasts until the next version. Automatic Codex installation is only available for recognised npm installations. Grok checks and installs its own updates.
 
 ## Scrollback
 

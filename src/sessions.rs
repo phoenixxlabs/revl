@@ -1,6 +1,10 @@
 //! Read session metadata from bounded file prefixes and stream the Codex title index.
 
-use crate::{config::home, style};
+use crate::{
+    cli,
+    config::{Config, home},
+    style,
+};
 use serde::Deserialize;
 use serde_json::Value;
 use std::{
@@ -376,7 +380,26 @@ fn ago(t: SystemTime) -> String {
     }
 }
 
-pub fn show(which: Option<&str>, args: &[String]) {
+/// Grok keeps its sessions in its own database, so its command lists them.
+fn show_grok(chosen: bool, args: &[String], c: &Config) -> anyhow::Result<i32> {
+    let Some(bin) = cli::binary("grok", c) else {
+        if chosen {
+            eprintln!("revl: could not find grok. Set REVL_GROK_BIN.");
+        }
+        return Ok(if chosen { 127 } else { 0 });
+    };
+    println!("{} · {} {}", style::brand(), style::agent("grok"), style::frost("sessions"));
+    let mut cmd = cli::command(&bin);
+    cmd.arg("sessions");
+    if !args.get(1).is_some_and(|s| matches!(s.as_str(), "list" | "search" | "delete" | "help")) {
+        cmd.arg("list");
+    }
+    let code = cmd.args(&args[1..]).status()?.code().unwrap_or(1);
+    println!("resume with  revl --grok --resume <id>\n");
+    Ok(code)
+}
+
+pub fn show(which: Option<&str>, args: &[String], c: &Config) -> anyhow::Result<i32> {
     let all = args.iter().any(|s| s == "--all");
     let limit =
         args.windows(2).find(|a| matches!(a[0].as_str(), "-n" | "--limit")).and_then(|a| a[1].parse::<usize>().ok()).unwrap_or(20).max(1);
@@ -407,13 +430,19 @@ pub fn show(which: Option<&str>, args: &[String]) {
         }
         println!("resume with  revl --{agent} --resume <id>\n");
     }
+    let code = if which.is_none_or(|s| s == "grok") { show_grok(which.is_some(), args, c)? } else { 0 };
     if !all {
         println!("--all for every folder, -n <count> for more")
     }
+    Ok(code)
 }
 
 pub fn hint(agent: &str, start: SystemTime, reported: Option<&str>, requested: Option<&str>) {
     let here = env::current_dir().unwrap_or_default();
+    if agent == "grok" && reported.or(requested).is_none() {
+        // Leaving from the welcome screen starts no session.
+        return;
+    }
     if let Some(s) = History::new(agent).select(&here.to_string_lossy(), start, reported, requested) {
         println!(
             "\n{} · {agent} session  {}\n  {}\n\n  resume revl --{agent} --resume {}\n  list   revl --{agent} sessions\n",

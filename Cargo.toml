@@ -1,11 +1,11 @@
 [package]
 name = "revl"
-version = "0.5.0"
+version = "0.6.0"
 license-file = "LICENSE"
 repository = "https://github.com/phoenixxlabs/revl"
 authors = ["PhoenixxLabs <phoenixx@phoenixxlabs.com>"]
 edition = "2024"
-description = "A holiday terminal wrapper for Claude Code and Codex."
+description = "A holiday terminal wrapper for Claude Code, Codex and Grok."
 publish = false
 
 [[bin]]

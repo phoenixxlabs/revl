@@ -121,10 +121,32 @@ pub fn known(refresh: bool) -> Option<String> {
     v["latest"].as_str().filter(|s| newer(s, VERSION)).map(String::from)
 }
 
+// Grok has its own release channels, so let it say what is current.
+fn refresh_grok(bin: &Path, mut cache: Value) {
+    let Ok(out) = cli::command(bin).args(["update", "--check", "--json"]).stdin(std::process::Stdio::null()).output() else {
+        return;
+    };
+    let Ok(v) = serde_json::from_slice::<Value>(&out.stdout) else {
+        return;
+    };
+    if let (Some(latest), Some(installed)) = (v["latestVersion"].as_str(), v["installedVersion"].as_str()) {
+        cache["grok"] = json!({
+            "checkedAt": chrono::Utc::now().timestamp_millis(),
+            "latest": latest,
+            "installed": installed,
+            "declined": cache["grok"]["declined"],
+        });
+        save("agents.json", &cache);
+    }
+}
+
 fn refresh_agent(agent: &str, bin: &Path, force: bool) {
     let mut cache = read("agents.json");
     if !force && !stale(&cache[agent]) {
         return;
+    }
+    if agent == "grok" {
+        return refresh_grok(bin, cache);
     }
     let package = if agent == "claude" { "@anthropic-ai/claude-code" } else { "@openai/codex" };
     let Some(data) = get(&format!("https://registry.npmjs.org/{package}/latest")) else {
@@ -165,7 +187,7 @@ fn offer(agent: &str, bin: &Path) {
     }
     let path = bin.to_string_lossy().replace('\\', "/").to_lowercase();
     print!("✦ revl · {agent} {latest} is out (you have {installed}). ");
-    let mut cmd = if agent == "claude" {
+    let mut cmd = if agent != "codex" {
         let mut c = cli::command(bin);
         c.arg("update");
         Some(c)
@@ -208,7 +230,7 @@ pub fn background(agent: &str, bin: &Path) -> Option<String> {
 }
 
 pub fn agents(c: &Config) -> anyhow::Result<i32> {
-    for a in ["claude", "codex"] {
+    for (a, _) in cli::AGENTS {
         if let Some(bin) = cli::binary(a, c) {
             refresh_agent(a, &bin, true);
             offer(a, &bin)

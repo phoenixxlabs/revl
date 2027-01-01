@@ -161,7 +161,7 @@ fn layout(c: &Config, plain: bool) -> Size {
     Size::new(crossterm::terminal::size().unwrap_or((80, 24)), !plain && c.band.enabled)
 }
 
-fn launch(bin: &Path, args: &[String], agent: &str) -> Result<CommandBuilder> {
+fn launch(bin: &Path, args: &[String], agent: &str, themed: bool) -> Result<CommandBuilder> {
     let mut cmd = cli::command(bin);
     if cfg!(windows) && matches!(bin.extension().and_then(|s| s.to_str()), Some("bat" | "cmd")) {
         ensure!(
@@ -184,6 +184,11 @@ fn launch(bin: &Path, args: &[String], agent: &str) -> Result<CommandBuilder> {
         // an agent's shell. Leave its home, credentials and settings alone.
         for key in ["CODEX_THREAD_ID", "CODEX_SESSION_ID"] {
             b.env_remove(key);
+        }
+    }
+    if agent == "grok" && themed {
+        for (key, value) in crate::effects::grok::theme() {
+            b.env(key, value);
         }
     }
     Ok(b)
@@ -215,7 +220,11 @@ fn resume_footer<T>(term: &Term<T>, agent: &str) -> Option<String> {
     }
     let mut lines = tail.lines().rev().map(str::trim).filter(|s| !s.is_empty());
     let last = lines.next()?;
-    let command = if agent == "codex" { "codex resume " } else { "claude --resume " };
+    let command = match agent {
+        "codex" => "codex resume ",
+        "grok" => "grok --resume ",
+        _ => "claude --resume ",
+    };
     let id = if let Some(s) = last.strip_prefix(command) {
         // Some versions print only the command, others put it below a heading.
         s
@@ -266,7 +275,7 @@ pub fn run(
     let (tx, rx) = mpsc::sync_channel(8);
     pump(pair.master.try_clone_reader()?, tx.clone(), false);
     let _console = Console::enter()?;
-    let mut child = pair.slave.spawn_command(launch(bin, args, agent)?)?;
+    let mut child = pair.slave.spawn_command(launch(bin, args, agent, c.grok.theme && !p.no_settings && !plain)?)?;
     drop(pair.slave);
     log(format!("spawned {:?} {}", child.process_id(), bin.display()));
     let signal = tx.clone();

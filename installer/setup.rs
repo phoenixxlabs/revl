@@ -263,7 +263,7 @@ mod windows {
             install(&user, &dir)?;
             notify();
             message(
-                "Revl is ready. Open a new terminal and run:\n\nrevl --safe\n\nFor Codex, run revl --codex --safe.",
+                "Revl is ready. Open a new terminal and run:\n\nrevl --safe\n\nFor Codex or Grok, run revl --codex --safe or revl --grok --safe.",
                 MB_OK | MB_ICONINFORMATION,
             );
         }

@@ -59,11 +59,16 @@ fn exit_fixture() {
             assert!(env::var_os(key).is_none());
         }
     }
+    if agent == "grok" {
+        assert_eq!(env::var("GROK_THEME").as_deref(), Ok(if env::var_os("FIXTURE_OWN").is_some() { "tokyonight" } else { "terminal" }));
+    } else {
+        assert!(env::var_os("GROK_THEME").is_none());
+    }
     print!("\x1b[?1049hStarting {agent}\x1b[?1049l\r\n");
     if agent == "codex" {
         print!("To continue this session, run \x1b[32mcodex resume ");
     } else {
-        print!("Resume this session with:\r\n  \x1b[32mclaude --resume ");
+        print!("Resume this session with:\r\n  \x1b[32m{agent} --resume ");
     }
     io::stdout().flush().unwrap();
     print!("{EXIT_ID}\x1b[0m\r\n");
@@ -73,12 +78,19 @@ fn exit_fixture() {
 
 #[test]
 fn resume_uses_the_agent_footer_even_with_a_newer_unrelated_transcript() -> Result<()> {
-    for agent in ["codex", "claude"] {
+    for (agent, own) in [("codex", false), ("claude", false), ("grok", false), ("grok", true)] {
         let tmp = tempfile::tempdir()?;
         let mut cmd = wrapper()?;
         cmd.cwd(tmp.path());
-        for var in ["REVL_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR"] {
+        for var in ["REVL_HOME", "CODEX_HOME", "CLAUDE_CONFIG_DIR", "GROK_HOME"] {
             cmd.env(var, tmp.path());
+        }
+        for var in ["GROK_THEME", "LC_GROK_THEME"] {
+            cmd.env_remove(var);
+        }
+        if own {
+            cmd.env("FIXTURE_OWN", "1");
+            cmd.env("GROK_THEME", "tokyonight");
         }
         let other = "88888888-9999-4aaa-8bbb-cccccccccccc";
         let folder = tmp.path().join("sessions");
@@ -90,7 +102,11 @@ fn resume_uses_the_agent_footer_even_with_a_newer_unrelated_transcript() -> Resu
         cmd.env("CODEX_THREAD_ID", other);
         cmd.env("CODEX_SESSION_ID", other);
         cmd.env(format!("REVL_{}_BIN", agent.to_uppercase()), env::current_exe()?);
-        cmd.args([&format!("--{agent}"), "--revl-no-settings", "--", "--exact", "exit_fixture", "--ignored", "--nocapture"]);
+        cmd.arg(format!("--{agent}"));
+        if agent == "claude" {
+            cmd.arg("--revl-no-settings");
+        }
+        cmd.args(["--", "--exact", "exit_fixture", "--ignored", "--nocapture"]);
         let mut s = Session::new(cmd, 82, 20)?;
         let start = Instant::now();
         while s.child.try_wait()?.is_none() {
@@ -146,7 +162,7 @@ fn first_launch_selects_once_and_setup_can_change_defaults() -> Result<()> {
     let path = tmp.path().join("config.json");
     let start = |setup: bool| -> Result<Session> {
         let mut cmd = portable_pty::CommandBuilder::new(env!("CARGO_BIN_EXE_revl"));
-        for agent in ["REVL_CLAUDE_BIN", "REVL_CODEX_BIN"] {
+        for agent in ["REVL_CLAUDE_BIN", "REVL_CODEX_BIN", "REVL_GROK_BIN"] {
             cmd.env(agent, env::current_exe()?);
         }
         cmd.env("REVL_HOME", tmp.path());
@@ -161,7 +177,7 @@ fn first_launch_selects_once_and_setup_can_change_defaults() -> Result<()> {
     for first in [true, false] {
         let mut s = start(false)?;
         if first {
-            s.until(|t| t.contains("Default agent [1/2]"))?;
+            s.until(|t| t.contains("3  Grok Build") && t.contains("Default agent [1/2/3]"))?;
             s.writer.write_all(b"2\r")?;
             s.until(|t| t.contains("[y/N]"))?;
             s.writer.write_all(b"\r")?;
@@ -172,7 +188,7 @@ fn first_launch_selects_once_and_setup_can_change_defaults() -> Result<()> {
         assert_eq!(saved, serde_json::json!({"agent":"codex","yolo":false}));
     }
     let mut s = start(true)?;
-    s.until(|t| t.contains("Default agent [1/2]"))?;
+    s.until(|t| t.contains("Default agent [1/2/3]"))?;
     s.writer.write_all(b"1\r")?;
     s.until(|t| t.contains("[y/N]"))?;
     s.writer.write_all(b"y\r")?;

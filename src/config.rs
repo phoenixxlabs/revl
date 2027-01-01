@@ -67,6 +67,7 @@ pub fn home(name: &str) -> PathBuf {
     let value = match name {
         "claude" => env::var_os("CLAUDE_CONFIG_DIR"),
         "codex" => env::var_os("CODEX_HOME"),
+        "grok" => env::var_os("GROK_HOME"),
         _ => var("HOME"),
     };
     value.filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(|| env::home_dir().expect("home directory").join(format!(".{name}")))
@@ -166,6 +167,13 @@ pub struct Codex {
 }
 
 #[derive(Deserialize)]
+pub struct Grok {
+    pub bin: Option<PathBuf>,
+    pub logo: bool,
+    pub theme: bool,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Config {
     #[serde(skip)]
@@ -190,6 +198,7 @@ pub struct Config {
     pub yolo: bool,
     pub claude: Claude,
     pub codex: Codex,
+    pub grok: Grok,
     pub hotkeys: HashMap<String, String>,
 }
 
@@ -229,7 +238,7 @@ pub fn resolve(file: &Value, preset: Option<&str>, selection: &Selection, today:
     }
     overlay(&mut base, file, "");
     base["preset"] = json!(name);
-    if base["agent"] != "codex" {
+    if !base["agent"].as_str().is_some_and(crate::cli::known) {
         base["agent"] = json!("claude")
     }
     for (key, min, max) in [("/fps", 1., 60.), ("/scrollback", 0., 10000.), ("/snow/clearance", 0., 6.), ("/lights/spacing", 3., 30.)] {

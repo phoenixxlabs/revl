@@ -1,14 +1,14 @@
-✦ revl  Holidays for Claude Code and Codex
+✦ revl  Holidays for Claude Code, Codex and Grok
 
   revl                       Detect agents on first use, then use saved defaults
   --setup                    Choose the default agent and permissions again
-  --claude / --codex         Choose an agent for this run
+  --claude --codex --grok    Choose an agent for this run
   --safe                     Keep the agent's own controls for this run
   -b, -y, --yolo             Skip prompts and bypass the Codex sandbox this run
   --resume [id], -r          Resume a session or open the picker
   --continue, --last         Continue the latest session
   sessions [--all] [-n N]    List saved sessions and IDs
-  --revl-default [values]    Set claude, codex, safe, yolo or holiday NAME
+  --revl-default [values]    Set claude, codex, grok, safe, yolo or holiday NAME
 
   --holidays                 List built-in and custom celebrations
   --holiday NAME             Pin a theme, auto for today, next for a countdown
@@ -23,12 +23,12 @@
   --sleigh --santa           Christmas shortcuts
 
   --revl-plain               Mirror the child without decorations
-  --revl-no-settings         Skip Claude settings injection
+  --revl-no-settings         Skip the Claude settings and Grok theme
   --revl-log[=path]          Enable diagnostic logging
   --revl-doctor              Check PTY, binaries, settings and config
   --update                   Check the latest Revl version without installing
   --revl-update              Install the latest Revl in place
-  --revl-update-agents       Check for Claude and Codex updates separately
+  --revl-update-agents       Check for updates to each agent separately
   --revl-config              Print config path
   --revl-version             Print version
 
