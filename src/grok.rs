@@ -272,6 +272,39 @@ pub fn theme() -> impl Iterator<Item = (&'static str, &'static str)> {
     [("GROK_THEME", "terminal"), ("GROK_TERMINAL_THEME", "1")].into_iter().filter(move |_| !chosen)
 }
 
+/// Terminal details that don't always reach WSL. Without them Grok can't tell where it's running,
+/// so it distrusts the clipboard and notifications.
+pub fn wsl(get: impl Fn(&str) -> Option<String>, wl_copy: bool) -> Vec<(&'static str, &'static str)> {
+    let has = |key: &str| get(key).is_some_and(|v| !v.is_empty());
+    let mut vars = vec![];
+    if !has("WSL_DISTRO_NAME") || ["SSH_CONNECTION", "SSH_TTY", "TMUX", "STY", "ZELLIJ"].into_iter().any(has) {
+        return vars;
+    }
+    // Windows Terminal's own marker. Linux terminals opened from WSL name themselves.
+    let known = [
+        "WT_SESSION",
+        "TERM_PROGRAM",
+        "LC_TERMINAL",
+        "TERMINAL_EMULATOR",
+        "VTE_VERSION",
+        "KITTY_WINDOW_ID",
+        "WEZTERM_VERSION",
+        "ALACRITTY_WINDOW_ID",
+        "GHOSTTY_RESOURCES_DIR",
+        "KONSOLE_VERSION",
+        "TERMINATOR_UUID",
+        "ITERM_PROFILE",
+    ];
+    if get("TERM").as_deref() == Some("xterm-256color") && !known.into_iter().any(has) {
+        vars.push(("WT_SESSION", "00000000-0000-0000-0000-000000000000"));
+    }
+    // WSL's Wayland only accepts a copy from a focused window. Its X11 side has no such limit.
+    if has("WAYLAND_DISPLAY") && has("DISPLAY") && !wl_copy {
+        vars.push(("WAYLAND_DISPLAY", ""));
+    }
+    vars
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -418,6 +451,25 @@ mod tests {
             }
         }
         assert!(light(readable(0)) > 100.);
+    }
+
+    #[test]
+    fn wsl_fills_in_only_what_is_missing() {
+        let run = |extra: &[(&str, &str)], wl_copy| {
+            let base = [("WSL_DISTRO_NAME", "Ubuntu"), ("TERM", "xterm-256color"), ("DISPLAY", ":0"), ("WAYLAND_DISPLAY", "wayland-0")];
+            let vars: std::collections::HashMap<_, _> = base.iter().chain(extra).copied().collect();
+            wsl(|key| vars.get(key).map(|v| v.to_string()), wl_copy).into_iter().map(|(key, _)| key).collect::<Vec<_>>()
+        };
+        assert_eq!(run(&[], false), ["WT_SESSION", "WAYLAND_DISPLAY"]);
+        assert_eq!(run(&[], true), ["WT_SESSION"]);
+        assert_eq!(run(&[("WT_SESSION", "x")], false), ["WAYLAND_DISPLAY"]);
+        assert_eq!(run(&[("DISPLAY", "")], false), ["WT_SESSION"]);
+        for own in [("TERM_PROGRAM", "vscode"), ("VTE_VERSION", "7600"), ("TERM", "xterm-kitty")] {
+            assert!(run(&[own], true).is_empty(), "{own:?}");
+        }
+        for outside in [("WSL_DISTRO_NAME", ""), ("TMUX", "x"), ("SSH_TTY", "x")] {
+            assert!(run(&[outside], false).is_empty(), "{outside:?}");
+        }
     }
 
     #[test]

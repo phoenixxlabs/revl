@@ -206,6 +206,9 @@ into the holiday's palette, hangs lights on the prompt box and puts a hat on the
 removed lines stay green and red. If you set `GROK_THEME` yourself, Revl leaves it alone. Grok's
 other themes paint over the whole window, so particles and visitors have no room in them.
 
+On WSL, Revl tells Grok it is in Windows Terminal when nothing else identifies the terminal. If
+`wl-clipboard` isn't installed, Grok copies through X11 instead of Wayland. Use `Alt+Enter` for a new line.
+
 Every built-in holiday has its own light string. New Year stars sparkle, Hanukkah and
 Kwanzaa candles flicker, Valentine hearts beat together and Christmas keeps its
 twinkling bulbs. The lights speed up while the agent works. `lights.spacing` sets the

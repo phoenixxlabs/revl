@@ -186,6 +186,12 @@ fn launch(bin: &Path, args: &[String], agent: &str, themed: bool) -> Result<Comm
             b.env_remove(key);
         }
     }
+    if agent == "grok" && cfg!(target_os = "linux") {
+        let wl_copy = env::var_os("PATH").is_some_and(|path| env::split_paths(&path).any(|dir| dir.join("wl-copy").is_file()));
+        for (key, value) in crate::effects::grok::wsl(|key| env::var(key).ok(), wl_copy) {
+            b.env(key, value);
+        }
+    }
     if agent == "grok" && themed {
         for (key, value) in crate::effects::grok::theme() {
             b.env(key, value);

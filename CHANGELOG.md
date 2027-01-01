@@ -7,6 +7,7 @@
   take the holiday's colours. Your Grok settings aren't changed. Set `"grok": { "theme": false }` to keep its own theme.
 - Put lights on Grok's prompt box, a holiday hat on its logo and holiday phrases in its status lines and tips.
 - Offer every installed agent in `--setup`.
+- Tell Grok which terminal it is in on WSL, and use a clipboard route that works there without `wl-clipboard`.
 
 ## 0.5.0
 
